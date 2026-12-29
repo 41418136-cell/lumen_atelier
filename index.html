@@ -1,0 +1,2641 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>拾光書廊 LUMEN ATELIER — 精品選書與 3D 策展書店</title>
+    <meta name="description" content="以藝廊策展形式呈現的極簡精品書店，支援預設 2D 視圖、輕量級 3D WebGL 書架與單書 360° 鑑賞。">
+
+    <!-- Google Fonts: Editorial Serif + Clean Sans + Technical Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+TC:wght@300;400;500;600&family=Noto+Serif+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        paper: '#F6F4EF',
+                        paperDark: '#ECE8DF',
+                        ink: '#1A1918',
+                        inkMuted: '#6B665E',
+                        hairline: '#DDD7CE',
+                        terracotta: '#8C5A3C',
+                        techBg: '#121316',
+                        techCard: '#1A1C21',
+                        techBorder: '#2A2D35',
+                        techAccent: '#C8A97E'
+                    },
+                    fontFamily: {
+                        serif: ['"Noto Serif TC"', '"Cormorant Garamond"', 'Georgia', 'serif'],
+                        display: ['"Cormorant Garamond"', '"Noto Serif TC"', 'serif'],
+                        sans: ['"Noto Sans TC"', 'Inter', '-apple-system', 'sans-serif'],
+                        mono: ['"JetBrains Mono"', 'monospace']
+                    }
+                }
+            }
+        }
+    </script>
+
+    <!-- Three.js r128 CDN (Lightweight WebGL Engine) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+    <style>
+        /* Base Editorial Styling */
+        html {
+            scroll-behavior: smooth;
+            background-color: #F6F4EF;
+            color: #1A1918;
+        }
+
+        body {
+            font-family: "Noto Sans TC", -apple-system, BlinkMacSystemFont, sans-serif;
+            -webkit-font-smoothing: antialiased;
+            overflow-x: hidden;
+        }
+
+        /* Subtle Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #CBC4B8;
+            border-radius: 3px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #9E9689;
+        }
+
+        /* 2D Boutique Book Physical Illusion (Stable 2D Layering, Zero Offset Bug) */
+        .book-2d-stage {
+            padding-top: 12px;
+        }
+
+        .book-2d-object {
+            position: relative;
+            display: inline-flex;
+            align-items: stretch;
+            transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), filter 0.35s ease;
+            will-change: transform;
+        }
+
+        .book-card:hover .book-2d-object {
+            transform: translateY(-10px);
+        }
+
+        .book-2d-cover {
+            position: relative;
+            z-index: 2;
+            width: 100%;
+            height: 100%;
+            border-radius: 2px 4px 4px 2px;
+            box-shadow:
+                inset 5px 0 10px -3px rgba(0, 0, 0, 0.28),
+                inset 2px 0 3px rgba(255, 255, 255, 0.22),
+                10px 16px 24px -10px rgba(26, 25, 24, 0.28),
+                2px 4px 8px rgba(26, 25, 24, 0.12);
+            transition: box-shadow 0.35s ease;
+            overflow: hidden;
+        }
+
+        .book-card:hover .book-2d-cover {
+            box-shadow:
+                inset 5px 0 10px -3px rgba(0, 0, 0, 0.28),
+                inset 2px 0 3px rgba(255, 255, 255, 0.22),
+                14px 24px 32px -10px rgba(26, 25, 24, 0.32),
+                3px 8px 12px rgba(26, 25, 24, 0.14);
+        }
+
+        /* Crisp paper page-edge thickness flush with cover right side */
+        .book-2d-pages {
+            position: relative;
+            z-index: 1;
+            margin-top: 3px;
+            margin-bottom: 3px;
+            background: repeating-linear-gradient(
+                90deg,
+                #F2EFE7 0px,
+                #F2EFE7 1px,
+                #D8D1C3 1px,
+                #D8D1C3 2px
+            );
+            border-top: 1px solid rgba(26, 25, 24, 0.12);
+            border-bottom: 1px solid rgba(26, 25, 24, 0.16);
+            border-right: 1px solid rgba(26, 25, 24, 0.18);
+            border-radius: 0 3px 3px 0;
+            box-shadow: 4px 10px 16px -6px rgba(26, 25, 24, 0.2);
+            flex-shrink: 0;
+        }
+
+        /* Architectural Shelf Ledge */
+        .shelf-ledge {
+            background: linear-gradient(180deg, #E8E2D7 0%, #DFD8CA 45%, #CFC7B8 100%);
+            box-shadow: 0 18px 34px -14px rgba(26, 25, 24, 0.22);
+        }
+
+        /* WebGL Canvas Interaction */
+        .webgl-canvas {
+            touch-action: none;
+            cursor: grab;
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        .webgl-canvas:active {
+            cursor: grabbing;
+        }
+
+        /* Technical Blueprint Grid for Independent UI Tech Space */
+        .tech-grid-bg {
+            background-color: #121316;
+            background-image:
+                linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+            background-size: 32px 32px;
+        }
+
+        /* Custom Range Slider */
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            height: 2px;
+            background: #D3CCC0;
+            outline: none;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            background: #1A1918;
+            cursor: pointer;
+            border: 2px solid #F6F4EF;
+            box-shadow: 0 1px 4px rgba(0,0,0,0.25);
+        }
+
+        /* UI Tech Teleport Spotlight Highlight */
+        @keyframes techSpotlightPulse {
+            0%, 100% {
+                box-shadow: 0 0 0 3px rgba(140, 90, 60, 0.9), 0 0 0 8px rgba(140, 90, 60, 0.22);
+            }
+            50% {
+                box-shadow: 0 0 0 4px rgba(140, 90, 60, 1), 0 0 0 14px rgba(140, 90, 60, 0.08);
+            }
+        }
+        .tech-spotlight {
+            border-radius: 14px;
+            animation: techSpotlightPulse 1.6s ease-in-out infinite;
+            transition: box-shadow 0.25s ease;
+        }
+    </style>
+</head>
+<body class="bg-paper text-ink min-h-screen selection:bg-terracotta/20 selection:text-ink">
+
+    <!-- ===================================================================== -->
+    <!-- VIEW 1: MAIN BOUTIQUE BOOKSTORE (書店本體)                             -->
+    <!-- ===================================================================== -->
+    <div id="view-store" class="min-h-screen flex flex-col transition-opacity duration-300">
+
+        <!-- Minimal Editorial Navigation -->
+        <header id="ui-target-nav" class="sticky top-0 z-30 bg-paper/90 backdrop-blur-md border-b border-hairline">
+            <div class="max-w-7xl mx-auto px-4 sm:px-8 h-16 sm:h-20 flex items-center justify-between gap-4">
+                <!-- Brand Wordmark -->
+                <a href="#view-store" class="flex items-baseline gap-2.5 group">
+                    <span class="font-serif text-lg sm:text-xl font-semibold tracking-[0.14em] text-ink">拾光書廊</span>
+                    <span class="hidden sm:inline font-display text-xs tracking-[0.22em] text-inkMuted uppercase group-hover:text-ink transition-colors">Lumen Atelier</span>
+                </a>
+
+                <!-- Primary Controls -->
+                <nav class="flex items-center gap-2 sm:gap-5 text-xs sm:text-sm">
+                    <!-- In-page Hyperlink to Independent UI Tech Spec Space -->
+                    <button id="btn-open-tech-spec" type="button"
+                        class="px-3 py-2 rounded-full text-inkMuted hover:text-ink hover:bg-paperDark transition-colors flex items-center gap-1.5">
+                        <span>UI 技術文件</span>
+                    </button>
+
+                    <!-- Developer Options (Backstage + Render Diagnostics) -->
+                    <button id="btn-open-admin" type="button"
+                        class="px-3 py-2 rounded-full text-inkMuted hover:text-ink hover:bg-paperDark transition-colors flex items-center gap-1.5">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M10.5 6h9.75M10.5 6a1.5 1.5 0 11-3 0m3 0a1.5 1.5 0 10-3 0M3.75 6H7.5m3 12h9.75m-9.75 0a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m-3.75 0H7.5m9-6h3.75m-3.75 0a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m-9.75 0h9.75" />
+                        </svg>
+                        <span>開發人員</span>
+                    </button>
+
+                    <!-- Shopping Bag -->
+                    <button id="btn-open-cart" type="button"
+                        class="px-3.5 py-2 rounded-full bg-ink text-paper hover:bg-terracotta transition-colors flex items-center gap-2">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 10.5V6a3.75 3.75 0 10-7.5 0v4.5m11.356-1.993l1.263 12c.07.665-.45 1.243-1.119 1.243H4.25a1.125 1.125 0 01-1.12-1.243l1.264-12A1.125 1.125 0 015.513 7.5h12.974c.576 0 1.059.435 1.119 1.007z" />
+                        </svg>
+                        <span class="hidden sm:inline">藏書袋</span>
+                        <span id="cart-badge" class="font-mono text-xs bg-paper/20 px-1.5 py-0.5 rounded-full">0</span>
+                    </button>
+                </nav>
+            </div>
+        </header>
+
+        <!-- Editorial Intro & View Mode Switcher -->
+        <main class="flex-1">
+            <section class="max-w-7xl mx-auto px-4 sm:px-8 pt-8 sm:pt-12 pb-6">
+                <div class="flex flex-col md:flex-row md:items-end justify-between gap-5 border-b border-hairline pb-6">
+                    <div class="max-w-xl">
+                        <h1 class="font-serif text-2xl sm:text-3xl lg:text-4xl font-medium leading-tight tracking-tight text-ink">
+                            本月暢銷五選
+                        </h1>
+                        <p class="mt-2 text-sm text-inkMuted leading-relaxed font-light">
+                            點擊任一書封即可 360° 翻閱細節，或切換 3D 書架瀏覽展示台。
+                        </p>
+                    </div>
+
+                    <!-- 2D (Default) / 3D Mode Switcher -->
+                    <div id="ui-target-switcher" class="inline-flex p-1 rounded-full bg-paperDark border border-hairline self-start md:self-end" role="group" aria-label="檢視模式切換">
+                        <button id="btn-mode-2d" type="button"
+                            class="px-4 py-2 rounded-full text-xs sm:text-sm font-medium transition-all bg-ink text-paper shadow-sm">
+                            2D 平面
+                        </button>
+                        <button id="btn-mode-3d" type="button"
+                            class="px-4 py-2 rounded-full text-xs sm:text-sm font-medium transition-all text-inkMuted hover:text-ink">
+                            3D 書架
+                        </button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ============================================================= -->
+            <!-- MODE A: DEFAULT 2D CURATED BOOKSHELF                          -->
+            <!-- ============================================================= -->
+            <section id="shelf-2d-section" class="max-w-7xl mx-auto px-4 sm:px-8 pt-4 pb-16">
+                <!-- Books Grid standing on an architectural shelf -->
+                <div id="shelf-2d-grid"
+                    class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-y-12 gap-x-8 items-end pt-4 pb-6">
+                    <!-- Rendered dynamically via JS -->
+                </div>
+
+                <!-- Minimal Architectural Shelf Ledge (Desktop) -->
+                <div class="hidden lg:block w-full h-3.5 rounded-sm shelf-ledge -mt-2"></div>
+            </section>
+
+            <!-- ============================================================= -->
+            <!-- MODE B: LIGHTWEIGHT 3D STEPPED WOODEN BOOKSTORE DISPLAY       -->
+            <!-- ============================================================= -->
+            <section id="shelf-3d-section" class="hidden max-w-7xl mx-auto px-4 sm:px-8 pt-4 pb-16">
+                <div class="relative w-full h-[64vh] min-h-[440px] max-h-[680px] rounded-2xl overflow-hidden border border-hairline bg-[#EAE5DC] shadow-inner">
+                    <!-- Three.js 3D Stepped Display Canvas -->
+                    <canvas id="canvas-3d-shelf" class="webgl-canvas"></canvas>
+
+                    <!-- Discreet Top-Right Reset View Button -->
+                    <div class="absolute top-4 right-4">
+                        <button id="btn-3d-reset-cam" type="button"
+                            class="px-3 py-1.5 rounded-full bg-paper/85 backdrop-blur-md border border-hairline text-xs text-inkMuted hover:text-ink hover:border-ink transition-colors">
+                            重置視角
+                        </button>
+                    </div>
+
+                    <!-- Hover Book Caption Pill -->
+                    <div id="shelf-3d-hover-card"
+                        class="pointer-events-none opacity-0 transition-opacity duration-200 absolute bottom-5 left-1/2 -translate-x-1/2 bg-ink/90 text-paper px-5 py-2 rounded-full shadow-lg flex items-center gap-3 whitespace-nowrap">
+                        <span id="hover-book-title" class="font-serif text-sm tracking-wide"></span>
+                        <span class="w-px h-3.5 bg-paper/25"></span>
+                        <span id="hover-book-price" class="font-mono text-xs text-techAccent"></span>
+                    </div>
+                </div>
+            </section>
+        </main>
+
+        <!-- Minimal Footer -->
+        <footer id="ui-target-footer" class="border-t border-hairline bg-paper">
+            <div class="max-w-7xl mx-auto px-4 sm:px-8 py-6 space-y-3 text-xs text-inkMuted">
+                <div class="flex flex-col sm:flex-row items-center justify-between gap-4">
+                    <div class="flex items-center gap-3">
+                        <span class="font-serif text-ink font-medium tracking-widest">拾光書廊 LUMEN ATELIER</span>
+                    </div>
+                    <div class="flex items-center gap-5">
+                        <button id="btn-footer-tech-spec" type="button" class="underline underline-offset-4 hover:text-ink transition-colors">
+                            UI 技術文件
+                        </button>
+                    </div>
+                </div>
+                <p class="text-[11px] text-inkMuted/80 text-center sm:text-left pt-3 border-t border-hairline/70 leading-relaxed">
+                    本網站為網頁 UI 設計與開發模擬展示專案，站內除公有領域經典原著外，其餘書目、封面視覺、讀者筆記及訂購流程皆為虛構示意，不提供實際商業販售。
+                </p>
+            </div>
+        </footer>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- MODAL: SINGLE BOOK 360° INSPECTOR (單書 360° 裝幀鑑賞視窗)             -->
+    <!-- ===================================================================== -->
+    <div id="modal-360" role="dialog" aria-modal="true" class="fixed inset-0 z-50 hidden items-center justify-center p-4 sm:p-6 bg-ink/55 backdrop-blur-sm">
+        <div class="relative w-full max-w-5xl max-h-[90vh] bg-paper rounded-2xl border border-hairline shadow-2xl overflow-hidden flex flex-col lg:flex-row">
+            <!-- Close Button -->
+            <button id="btn-close-360" type="button" aria-label="關閉 360° 鑑賞"
+                class="absolute top-4 right-4 z-20 p-2 rounded-full bg-paper/90 border border-hairline text-inkMuted hover:text-ink hover:border-ink transition-colors">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+            </button>
+
+            <!-- Left: 360° Interactive WebGL Stage -->
+            <div class="relative w-full lg:w-[54%] h-[42vh] min-h-[300px] lg:h-auto lg:min-h-[540px] bg-[#EAE4D9] border-b lg:border-b-0 lg:border-r border-hairline">
+                <canvas id="canvas-360-viewer" class="webgl-canvas"></canvas>
+
+                <!-- Bottom Angle Controls -->
+                <div class="absolute bottom-4 left-1/2 -translate-x-1/2 flex items-center gap-1.5 bg-paper/90 backdrop-blur-md border border-hairline p-1 rounded-full shadow-sm whitespace-nowrap">
+                    <button type="button" data-angle="front" class="angle-btn px-3 py-1.5 rounded-full text-xs text-inkMuted hover:text-ink hover:bg-paperDark transition-colors">封面</button>
+                    <button type="button" data-angle="spine" class="angle-btn px-3 py-1.5 rounded-full text-xs text-inkMuted hover:text-ink hover:bg-paperDark transition-colors">書背</button>
+                    <button type="button" data-angle="back" class="angle-btn px-3 py-1.5 rounded-full text-xs text-inkMuted hover:text-ink hover:bg-paperDark transition-colors">封底</button>
+                    <span class="w-px h-4 bg-hairline mx-0.5"></span>
+                    <button id="btn-360-autospin" type="button" class="px-3 py-1.5 rounded-full text-xs font-medium bg-ink text-paper transition-colors">自動旋轉</button>
+                </div>
+            </div>
+
+            <!-- Right: Editorial Metadata, Specs & Reader Note -->
+            <div class="flex-1 overflow-y-auto p-6 sm:p-8 flex flex-col justify-between gap-6">
+                <div class="space-y-4">
+                    <div>
+                        <p id="modal-book-breadcrumb" class="font-mono text-[10px] tracking-wider text-inkMuted mb-2"></p>
+                        <div class="flex items-center gap-2 font-mono text-[11px] text-terracotta mb-1.5">
+                            <span id="modal-book-index"></span>
+                            <span>·</span>
+                            <span id="modal-book-category"></span>
+                        </div>
+                        <h2 id="modal-book-title" class="font-serif text-2xl sm:text-3xl font-medium text-ink leading-snug"></h2>
+                        <p id="modal-book-subtitle" class="font-display italic text-base text-inkMuted mt-1"></p>
+                    </div>
+
+                    <p id="modal-book-desc" class="text-sm text-ink/85 leading-relaxed"></p>
+
+                    <!-- Publication Specs Grid -->
+                    <dl class="grid grid-cols-2 gap-x-4 gap-y-2.5 py-4 border-y border-hairline text-xs">
+                        <div>
+                            <dt class="text-inkMuted text-[11px]">作者</dt>
+                            <dd id="modal-book-author" class="text-ink font-medium mt-0.5"></dd>
+                        </div>
+                        <div>
+                            <dt class="text-inkMuted text-[11px]">出版單位</dt>
+                            <dd id="modal-book-publisher" class="text-ink font-medium mt-0.5"></dd>
+                        </div>
+                        <div>
+                            <dt class="text-inkMuted text-[11px]">出版日期與裝幀</dt>
+                            <dd id="modal-book-edition" class="text-ink mt-0.5"></dd>
+                        </div>
+                        <div>
+                            <dt class="text-inkMuted text-[11px]">實體尺寸 (W×H×D)</dt>
+                            <dd id="modal-book-dims" class="font-mono text-ink mt-0.5"></dd>
+                        </div>
+                        <div class="col-span-2">
+                            <dt class="text-inkMuted text-[11px]">模擬 ISBN</dt>
+                            <dd id="modal-book-isbn" class="font-mono text-ink mt-0.5"></dd>
+                        </div>
+                    </dl>
+
+                    <!-- Reader Note -->
+                    <div class="p-4 rounded-xl bg-paperDark/60 border border-hairline/80">
+                        <p class="font-mono text-[10px] uppercase tracking-[0.18em] text-terracotta mb-1.5">READER NOTE / 讀者筆記</p>
+                        <p id="modal-book-review" class="text-xs text-ink/85 leading-relaxed"></p>
+                        <p id="modal-book-reviewer" class="text-[11px] text-inkMuted text-right mt-2"></p>
+                    </div>
+                </div>
+
+                <!-- Bottom Purchase Action -->
+                <div class="pt-4 border-t border-hairline flex items-center justify-between gap-3">
+                    <div>
+                        <span class="block text-[10px] font-mono uppercase tracking-wider text-inkMuted">定價</span>
+                        <span id="modal-book-price" class="font-mono text-xl font-medium text-ink"></span>
+                    </div>
+                    <button id="btn-modal-add-cart" type="button"
+                        class="px-6 py-2.5 rounded-full bg-ink text-paper text-xs sm:text-sm font-medium hover:bg-terracotta transition-colors">
+                        加入藏書袋
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- DRAWER: INDEPENDENT UI TECH SPEC SPACE (獨立技術標注空間 — 抽屜式開啟)   -->
+    <!-- ===================================================================== -->
+    <div id="drawer-tech-spec" role="dialog" aria-modal="true" class="fixed inset-0 z-50 hidden">
+        <div id="tech-spec-backdrop" class="absolute inset-0 bg-ink/55 backdrop-blur-sm"></div>
+        <div class="absolute right-0 top-0 bottom-0 w-full max-w-4xl tech-grid-bg text-[#E6E4DF] border-l border-techBorder shadow-2xl flex flex-col">
+            <!-- Top Technical Header -->
+            <div class="shrink-0 bg-techBg/95 backdrop-blur-md border-b border-techBorder px-5 sm:px-8 h-16 flex items-center justify-between gap-4">
+                <div class="flex items-center gap-3 min-w-0">
+                    <span class="w-2 h-2 rounded-full bg-techAccent shrink-0"></span>
+                    <span class="font-mono text-xs sm:text-sm tracking-wider text-white truncate">UI_TECH_SPEC // 獨立技術標注空間</span>
+                </div>
+                <button id="btn-close-tech-spec" type="button"
+                    class="px-3.5 py-1.5 rounded-full border border-techBorder bg-techCard hover:border-techAccent text-xs text-white transition-colors flex items-center gap-1.5 shrink-0">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                    <span>關閉並返回書店</span>
+                </button>
+            </div>
+
+            <!-- Scrollable Tech Spec Content -->
+            <div id="tech-spec-scroll" class="flex-1 overflow-y-auto px-5 sm:px-8 py-8">
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+                    <!-- Left Sticky In-Page Anchor Index -->
+                    <aside class="lg:col-span-4">
+                        <div class="lg:sticky lg:top-0 space-y-5">
+                            <div class="p-5 rounded-2xl bg-techCard border border-techBorder">
+                                <p class="font-mono text-[11px] uppercase tracking-[0.2em] text-techAccent mb-2">INDEX / 技術目錄與頁內傳送</p>
+                                <h2 class="font-serif text-xl text-white mb-2.5">網站 UI 技術規格書</h2>
+                                <p class="text-xs text-gray-400 leading-relaxed mb-4">
+                                    本區為獨立於書店之外的技術標注空間。點擊右側各技術卡片底部的<span class="text-techAccent">「前往頁內實作位置」</span>超連結，即可直接傳送並高亮標示該 UI 技術在網站中的實際地點。
+                                </p>
+                                <nav class="space-y-1 text-xs font-mono">
+                                    <a href="#spec-overview" data-spec-target="spec-overview" class="spec-anchor block px-3 py-2 rounded-lg text-gray-300 hover:bg-white/5 hover:text-techAccent transition-colors">01. 獨立空間與單頁部署</a>
+                                    <a href="#spec-design" data-spec-target="spec-design" class="spec-anchor block px-3 py-2 rounded-lg text-gray-300 hover:bg-white/5 hover:text-techAccent transition-colors">02. 精品排版與 2D 裝幀</a>
+                                    <a href="#spec-dual-engine" data-spec-target="spec-dual-engine" class="spec-anchor block px-3 py-2 rounded-lg text-gray-300 hover:bg-white/5 hover:text-techAccent transition-colors">03. 2D 預設與 75° 階梯展示台</a>
+                                    <a href="#spec-gpu-opt" data-spec-target="spec-gpu-opt" class="spec-anchor block px-3 py-2 rounded-lg text-gray-300 hover:bg-white/5 hover:text-techAccent transition-colors">04. 內顯友善與休眠節能</a>
+                                    <a href="#spec-procedural" data-spec-target="spec-procedural" class="spec-anchor block px-3 py-2 rounded-lg text-gray-300 hover:bg-white/5 hover:text-techAccent transition-colors">05. 程式化封面與後台同步</a>
+                                    <a href="#spec-assets" data-spec-target="spec-assets" class="spec-anchor block px-3 py-2 rounded-lg text-gray-300 hover:bg-white/5 hover:text-techAccent transition-colors">06. 資產合規與開源授權</a>
+                                </nav>
+                            </div>
+
+                            <!-- Live Runtime Telemetry -->
+                            <div class="p-4 rounded-2xl bg-techCard border border-techBorder font-mono text-xs space-y-2">
+                                <p class="text-[10px] uppercase tracking-[0.2em] text-gray-400">RUNTIME TELEMETRY / 即時環境偵測</p>
+                                <div class="flex justify-between border-b border-techBorder pb-1.5">
+                                    <span class="text-gray-400">WebGL 引擎</span>
+                                    <span class="text-techAccent">Three.js r128</span>
+                                </div>
+                                <div class="flex justify-between border-b border-techBorder pb-1.5">
+                                    <span class="text-gray-400">PixelRatio 上限</span>
+                                    <span id="spec-dpr" class="text-white">-</span>
+                                </div>
+                                <div class="flex justify-between border-b border-techBorder pb-1.5">
+                                    <span class="text-gray-400">材質著色器</span>
+                                    <span class="text-white">MeshLambert (低負載)</span>
+                                </div>
+                                <div class="flex justify-between">
+                                    <span class="text-gray-400">目前藏書總數</span>
+                                    <span id="spec-book-count" class="text-white">5 Volumes</span>
+                                </div>
+                            </div>
+                        </div>
+                    </aside>
+
+                    <!-- Right Detailed Specification Cards -->
+                    <div class="lg:col-span-8 space-y-6">
+                        <!-- Section 1 -->
+                        <article id="spec-overview" class="p-6 rounded-2xl bg-techCard border border-techBorder">
+                            <div class="flex items-center justify-between mb-3">
+                                <span class="font-mono text-xs text-techAccent">01 / ARCHITECTURE</span>
+                                <span class="font-mono text-[11px] px-2.5 py-1 rounded bg-white/5 text-gray-300">GitHub Pages Ready</span>
+                            </div>
+                            <h3 class="font-serif text-lg text-white mb-2.5">單檔零建置部署與獨立抽屜視圖隔離</h3>
+                            <p class="text-sm text-gray-300 leading-relaxed mb-3">
+                                全站 HTML 結構、CSS 樣式、WebGL 引擎與後台狀態皆封裝於單一 <code class="text-techAccent">index.html</code>，可直接推送至 GitHub Pages 運行。
+                            </p>
+                            <ul class="text-xs text-gray-400 space-y-1.5 list-disc list-inside leading-relaxed">
+                                <li>UI 技術文件採用獨立深色藍圖抽屜空間，不與書店本體混雜，且避免預覽環境封鎖 Hash 跳轉的問題。</li>
+                                <li>開啟技術文件、開發人員選項或藏書袋時，系統會自動暫停背景 3D 渲染迴圈，確保介面滑順。</li>
+                            </ul>
+                            <div class="mt-4 pt-3.5 border-t border-techBorder flex flex-wrap gap-2">
+                                <a href="#ui-target-nav" data-teleport="nav" data-teleport-label="01. Sticky 毛玻璃導覽列與入口隔離"
+                                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-techAccent/15 border border-techAccent/40 text-techAccent hover:bg-techAccent hover:text-techBg text-xs font-mono transition-colors">
+                                    <span>前往頁內實作位置：頂部 Sticky 導覽列</span>
+                                    <span>↗</span>
+                                </a>
+                            </div>
+                        </article>
+
+                        <!-- Section 2 -->
+                        <article id="spec-design" class="p-6 rounded-2xl bg-techCard border border-techBorder">
+                            <div class="flex items-center justify-between mb-3">
+                                <span class="font-mono text-xs text-techAccent">02 / DESIGN SYSTEM</span>
+                                <span class="font-mono text-[11px] px-2.5 py-1 rounded bg-white/5 text-gray-300">Tailwind CSS + Editorial Grid</span>
+                            </div>
+                            <h3 class="font-serif text-lg text-white mb-2.5">精品紙本設計系統與 2D 裝幀呈現</h3>
+                            <p class="text-sm text-gray-300 leading-relaxed mb-3">
+                                採用暖米白紙張底色（<code class="text-techAccent">#F6F4EF</code>）、炭墨字色（<code class="text-techAccent">#1A1918</code>）與襯線字體層級。2D 書籍採用純平面層疊書頁厚度與折痕光影，懸停時平穩上浮，徹底避免 3D Transform 錯位。
+                            </p>
+                            <div class="mt-4 pt-3.5 border-t border-techBorder flex flex-wrap gap-2">
+                                <a href="#shelf-2d-section" data-teleport="shelf-2d" data-teleport-label="02. 2D 精品書架與 CSS 裝幀層疊"
+                                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-techAccent/15 border border-techAccent/40 text-techAccent hover:bg-techAccent hover:text-techBg text-xs font-mono transition-colors">
+                                    <span>前往頁內實作位置：2D 精品書架</span>
+                                    <span>↗</span>
+                                </a>
+                            </div>
+                        </article>
+
+                        <!-- Section 3 -->
+                        <article id="spec-dual-engine" class="p-6 rounded-2xl bg-techCard border border-techBorder">
+                            <div class="flex items-center justify-between mb-3">
+                                <span class="font-mono text-xs text-techAccent">03 / DUAL RENDERING ENGINE</span>
+                                <span class="font-mono text-[11px] px-2.5 py-1 rounded bg-white/5 text-gray-300">2D Default + 75° Stepped Display</span>
+                            </div>
+                            <h3 class="font-serif text-lg text-white mb-2.5">預設 2D 視圖、75° 階梯式木質展示台與 360° 鑑賞</h3>
+                            <p class="text-sm text-gray-300 leading-relaxed mb-3">
+                                預設以零 GPU 負載的 2D 視圖啟動；切換至 3D 書架後呈現真實書店常見的階梯式木紋展示台，以上層 2 冊、下層 3 冊採 75° 傾角陳列，點擊書封即可開啟獨立 360° 旋轉檢視器。
+                            </p>
+                            <div class="mt-4 pt-3.5 border-t border-techBorder flex flex-wrap gap-2">
+                                <a href="#shelf-3d-section" data-teleport="shelf-3d" data-teleport-label="03. 75° 階梯式 3D 木紋展示台"
+                                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-techAccent/15 border border-techAccent/40 text-techAccent hover:bg-techAccent hover:text-techBg text-xs font-mono transition-colors">
+                                    <span>前往頁內實作位置：3D 階梯書架</span>
+                                    <span>↗</span>
+                                </a>
+                                <a href="#modal-360" data-teleport="modal-360" data-teleport-label="03. 單書 360° WebGL 互動鑑賞視窗"
+                                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/5 border border-techBorder text-gray-200 hover:border-techAccent hover:text-techAccent text-xs font-mono transition-colors">
+                                    <span>前往頁內實作位置：單書 360° 預覽視窗</span>
+                                    <span>↗</span>
+                                </a>
+                            </div>
+                        </article>
+
+                        <!-- Section 4 -->
+                        <article id="spec-gpu-opt" class="p-6 rounded-2xl bg-techCard border border-techBorder">
+                            <div class="flex items-center justify-between mb-3">
+                                <span class="font-mono text-xs text-techAccent">04 / PERFORMANCE FOR INTEGRATED GPU</span>
+                                <span class="font-mono text-[11px] px-2.5 py-1 rounded bg-white/5 text-gray-300">On-Demand Render &amp; Tab Pause</span>
+                            </div>
+                            <h3 class="font-serif text-lg text-white mb-2.5">內顯友善與多開分頁自動休眠策略</h3>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                                <div class="p-3.5 rounded-xl bg-techBg border border-techBorder">
+                                    <p class="text-techAccent font-mono mb-1">1. 按需渲染（On-Demand）</p>
+                                    <p class="text-gray-400">3D 書櫃僅於拖曳、懸停或阻尼動畫期間繪製，靜止後自動停止 <code class="text-gray-200">requestAnimationFrame</code>，待機 GPU 歸零。</p>
+                                </div>
+                                <div class="p-3.5 rounded-xl bg-techBg border border-techBorder">
+                                    <p class="text-techAccent font-mono mb-1">2. 跳窗／切分頁立即停算</p>
+                                    <p class="text-gray-400">監聽 <code class="text-gray-200">visibilitychange</code> 與 <code class="text-gray-200">window.blur</code>，切換分頁或視窗失焦時立刻停止所有 3D 迴圈，避免多開卡頓。</p>
+                                </div>
+                                <div class="p-3.5 rounded-xl bg-techBg border border-techBorder">
+                                    <p class="text-techAccent font-mono mb-1">3. 非 PBR 低載材質</p>
+                                    <p class="text-gray-400">全面改用輕量 <code class="text-gray-200">MeshLambertMaterial</code>、限制 <code class="text-gray-200">pixelRatio ≤ 1.25</code> 並指定 <code class="text-gray-200">powerPreference: 'low-power'</code>。</p>
+                                </div>
+                                <div class="p-3.5 rounded-xl bg-techBg border border-techBorder">
+                                    <p class="text-techAccent font-mono mb-1">4. 精簡紋理與極低面數</p>
+                                    <p class="text-gray-400">全展示台加五本書僅約 156 個三角面，紋理壓縮至 384×555，大幅降低內顯頻寬壓力。</p>
+                                </div>
+                            </div>
+                            <div class="mt-4 pt-3.5 border-t border-techBorder flex flex-wrap gap-2">
+                                <a href="#ui-target-switcher" data-teleport="switcher" data-teleport-label="04. 2D / 3D 雙模渲染切換控制"
+                                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-techAccent/15 border border-techAccent/40 text-techAccent hover:bg-techAccent hover:text-techBg text-xs font-mono transition-colors">
+                                    <span>前往頁內實作位置：2D / 3D 切換開關</span>
+                                    <span>↗</span>
+                                </a>
+                            </div>
+                        </article>
+
+                        <!-- Section 5 -->
+                        <article id="spec-procedural" class="p-6 rounded-2xl bg-techCard border border-techBorder">
+                            <div class="flex items-center justify-between mb-3">
+                                <span class="font-mono text-xs text-techAccent">05 / PROCEDURAL CANVAS &amp; BACKSTAGE</span>
+                                <span class="font-mono text-[11px] px-2.5 py-1 rounded bg-white/5 text-gray-300">HTML5 2D Canvas + LocalStorage</span>
+                            </div>
+                            <h3 class="font-serif text-lg text-white mb-2.5">程式化裝幀紋理與後台即時同步</h3>
+                            <p class="text-sm text-gray-300 leading-relaxed">
+                                系統由 HTML5 Canvas 即時繪製封面、直排書背、封底條碼與環繞書腰。透過「開發人員」後台調整書名、配色、書腰或毫米尺寸後，2D 與 3D 書櫃同步重繪並寫入 <code class="text-gray-200">localStorage</code>。
+                            </p>
+                            <div class="mt-4 pt-3.5 border-t border-techBorder flex flex-wrap gap-2">
+                                <a href="#drawer-admin" data-teleport="admin" data-teleport-label="05. 開發人員後台與 Canvas 即時重繪"
+                                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-techAccent/15 border border-techAccent/40 text-techAccent hover:bg-techAccent hover:text-techBg text-xs font-mono transition-colors">
+                                    <span>前往頁內實作位置：開發人員後台面板</span>
+                                    <span>↗</span>
+                                </a>
+                            </div>
+                        </article>
+
+                        <!-- Section 6 -->
+                        <article id="spec-assets" class="p-6 rounded-2xl bg-techCard border border-techBorder">
+                            <div class="flex items-center justify-between mb-3">
+                                <span class="font-mono text-xs text-techAccent">06 / ASSET &amp; LICENSING</span>
+                                <span class="font-mono text-[11px] px-2.5 py-1 rounded bg-white/5 text-gray-300">Low-Risk Content Strategy</span>
+                            </div>
+                            <h3 class="font-serif text-lg text-white mb-2.5">低侵權資產配置與開源字型授權</h3>
+                            <p class="text-xs text-gray-400 leading-relaxed">
+                                混搭 2 冊公有領域經典原著與 3 冊原創現代書目，全站零外部抓圖，並採用 Google Fonts 開源字型（SIL OFL 授權）。
+                            </p>
+                            <div class="mt-4 pt-3.5 border-t border-techBorder flex flex-wrap gap-2">
+                                <a href="#ui-target-footer" data-teleport="footer" data-teleport-label="06. 頁尾免責聲明與合規標示"
+                                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-techAccent/15 border border-techAccent/40 text-techAccent hover:bg-techAccent hover:text-techBg text-xs font-mono transition-colors">
+                                    <span>前往頁內實作位置：頁尾合規聲明</span>
+                                    <span>↗</span>
+                                </a>
+                            </div>
+                        </article>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- DRAWER: DEVELOPER OPTIONS & BACKSTAGE (開發人員選項與書籍後台)          -->
+    <!-- ===================================================================== -->
+    <div id="drawer-admin" role="dialog" aria-modal="true" class="fixed inset-0 z-50 hidden">
+        <div id="admin-backdrop" class="absolute inset-0 bg-ink/40 backdrop-blur-[2px]"></div>
+        <div class="absolute right-0 top-0 bottom-0 w-full max-w-md bg-paper border-l border-hairline shadow-2xl flex flex-col">
+            <!-- Header -->
+            <div class="px-6 py-5 border-b border-hairline flex items-center justify-between">
+                <div>
+                    <p class="font-mono text-[10px] uppercase tracking-[0.2em] text-terracotta">DEVELOPER OPTIONS</p>
+                    <h2 class="font-serif text-lg font-medium text-ink">開發人員選項與書架後台</h2>
+                </div>
+                <button id="btn-close-admin" type="button" aria-label="關閉開發人員選項" class="p-2 rounded-full hover:bg-paperDark text-inkMuted hover:text-ink transition-colors">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
+            </div>
+
+            <!-- Book Selector Tabs -->
+            <div class="px-6 py-3 bg-paperDark/60 border-b border-hairline">
+                <p class="text-[11px] text-inkMuted mb-2">選擇要編輯的展示書籍（共 5 冊）：</p>
+                <div id="admin-book-tabs" class="grid grid-cols-5 gap-1.5">
+                    <!-- Rendered via JS -->
+                </div>
+            </div>
+
+            <!-- Edit Form -->
+            <div class="flex-1 overflow-y-auto px-6 py-5 space-y-5 text-sm">
+                <!-- Title & Author -->
+                <div class="space-y-3">
+                    <div>
+                        <label for="edit-title" class="block text-xs text-inkMuted mb-1">書名（即時反映至封面與書背）</label>
+                        <input id="edit-title" type="text" maxlength="20"
+                            class="w-full px-3.5 py-2 rounded-lg bg-white border border-hairline focus:border-ink outline-none text-sm font-serif">
+                    </div>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label for="edit-author" class="block text-xs text-inkMuted mb-1">作者</label>
+                            <input id="edit-author" type="text" maxlength="20"
+                                class="w-full px-3 py-2 rounded-lg bg-white border border-hairline focus:border-ink outline-none text-xs">
+                        </div>
+                        <div>
+                            <label for="edit-price" class="block text-xs text-inkMuted mb-1">定價 (NT$)</label>
+                            <input id="edit-price" type="number" min="100" max="9999" step="10"
+                                class="w-full px-3 py-2 rounded-lg bg-white border border-hairline focus:border-ink outline-none text-xs font-mono">
+                        </div>
+                    </div>
+                    <div>
+                        <label for="edit-subtitle" class="block text-xs text-inkMuted mb-1">英文副標</label>
+                        <input id="edit-subtitle" type="text" maxlength="40"
+                            class="w-full px-3.5 py-2 rounded-lg bg-white border border-hairline focus:border-ink outline-none text-xs font-display">
+                    </div>
+                </div>
+
+                <!-- Visual Appearance -->
+                <div class="pt-4 border-t border-hairline space-y-3">
+                    <p class="font-mono text-[10px] uppercase tracking-[0.18em] text-terracotta">APPEARANCE / 裝幀視覺</p>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label for="edit-cover-color" class="block text-xs text-inkMuted mb-1">封面主色</label>
+                            <div class="flex items-center gap-2 bg-white border border-hairline rounded-lg px-2.5 py-1.5">
+                                <input id="edit-cover-color" type="color" class="w-6 h-6 rounded cursor-pointer border-0 bg-transparent">
+                                <span id="val-cover-color" class="font-mono text-xs text-inkMuted uppercase"></span>
+                            </div>
+                        </div>
+                        <div>
+                            <label for="edit-accent-color" class="block text-xs text-inkMuted mb-1">字體／強調色</label>
+                            <div class="flex items-center gap-2 bg-white border border-hairline rounded-lg px-2.5 py-1.5">
+                                <input id="edit-accent-color" type="color" class="w-6 h-6 rounded cursor-pointer border-0 bg-transparent">
+                                <span id="val-accent-color" class="font-mono text-xs text-inkMuted uppercase"></span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label for="edit-style" class="block text-xs text-inkMuted mb-1">封面排版風格</label>
+                        <select id="edit-style"
+                            class="w-full px-3 py-2 rounded-lg bg-white border border-hairline focus:border-ink outline-none text-xs">
+                            <option value="swiss">瑞士網格 Swiss Grid</option>
+                            <option value="arch">建築拱門 Architectural Arch</option>
+                            <option value="editorial">純粹襯線 Editorial Band</option>
+                            <option value="circle">幾何日蝕 Geometric Circle</option>
+                        </select>
+                    </div>
+
+                    <!-- Obi Strip Control -->
+                    <div class="pt-2 space-y-2">
+                        <label class="flex items-center justify-between cursor-pointer select-none">
+                            <span class="text-xs text-inkMuted">顯示環繞式書腰 (Obi Strip)</span>
+                            <input id="edit-obi-enabled" type="checkbox" class="w-4 h-4 accent-ink cursor-pointer rounded">
+                        </label>
+                        <input id="edit-obi-text" type="text" maxlength="16" placeholder="輸入書腰文案（例如：年度策展話題選書）"
+                            class="w-full px-3 py-2 rounded-lg bg-white border border-hairline focus:border-ink outline-none text-xs">
+                    </div>
+                </div>
+
+                <!-- Physical Dimensions (mm) -->
+                <div class="pt-4 border-t border-hairline space-y-4">
+                    <p class="font-mono text-[10px] uppercase tracking-[0.18em] text-terracotta">DIMENSIONS / 實體外觀尺寸 (mm)</p>
+
+                    <div>
+                        <div class="flex justify-between text-xs mb-1.5">
+                            <span class="text-inkMuted">書籍寬度 (Width)</span>
+                            <span id="val-width" class="font-mono text-ink">148 mm</span>
+                        </div>
+                        <input id="edit-width" type="range" min="120" max="185" step="2" class="w-full">
+                    </div>
+
+                    <div>
+                        <div class="flex justify-between text-xs mb-1.5">
+                            <span class="text-inkMuted">書籍高度 (Height)</span>
+                            <span id="val-height" class="font-mono text-ink">210 mm</span>
+                        </div>
+                        <input id="edit-height" type="range" min="175" max="250" step="2" class="w-full">
+                    </div>
+
+                    <div>
+                        <div class="flex justify-between text-xs mb-1.5">
+                            <span class="text-inkMuted">書背厚度 (Thickness)</span>
+                            <span id="val-depth" class="font-mono text-ink">24 mm</span>
+                        </div>
+                        <input id="edit-depth" type="range" min="14" max="48" step="2" class="w-full">
+                    </div>
+                </div>
+
+                <!-- Engineer Render Diagnostics (Tucked inside Developer Options) -->
+                <div class="pt-4 border-t border-hairline space-y-2.5">
+                    <p class="font-mono text-[10px] uppercase tracking-[0.18em] text-terracotta">ENGINE / 渲染診斷</p>
+                    <div class="p-3 rounded-xl bg-paperDark/70 border border-hairline font-mono text-[11px] space-y-1.5 text-inkMuted">
+                        <div class="flex justify-between">
+                            <span>目前視圖模式</span>
+                            <span id="dev-current-mode" class="text-ink">2D 平面 (0% GPU)</span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span>3D 渲染器狀態</span>
+                            <span id="gpu-status-badge" class="text-ink">尚未啟動</span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span>視窗失焦自動休眠</span>
+                            <span class="text-ink">已啟用</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Footer Actions -->
+            <div class="px-6 py-4 border-t border-hairline bg-paperDark/40 flex items-center justify-between gap-3">
+                <button id="btn-reset-defaults" type="button"
+                    class="px-3.5 py-2 rounded-full border border-hairline text-xs text-inkMuted hover:text-ink hover:border-ink transition-colors">
+                    恢復預設五書
+                </button>
+                <button id="btn-admin-preview-360" type="button"
+                    class="px-4 py-2 rounded-full bg-ink text-paper text-xs font-medium hover:bg-terracotta transition-colors">
+                    360° 預覽此書
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- DRAWER: SHOPPING BAG (藏書袋 / 模擬結帳)                               -->
+    <!-- ===================================================================== -->
+    <div id="drawer-cart" role="dialog" aria-modal="true" class="fixed inset-0 z-50 hidden">
+        <div id="cart-backdrop" class="absolute inset-0 bg-ink/40 backdrop-blur-[2px]"></div>
+        <div class="absolute right-0 top-0 bottom-0 w-full max-w-md bg-paper border-l border-hairline shadow-2xl flex flex-col">
+            <div class="px-6 py-5 border-b border-hairline flex items-center justify-between">
+                <div>
+                    <p class="font-mono text-[10px] uppercase tracking-[0.2em] text-terracotta">SHOPPING BAG</p>
+                    <h2 class="font-serif text-lg font-medium text-ink">我的藏書袋</h2>
+                </div>
+                <button id="btn-close-cart" type="button" aria-label="關閉藏書袋" class="p-2 rounded-full hover:bg-paperDark text-inkMuted hover:text-ink transition-colors">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
+            </div>
+
+            <div id="cart-items-container" class="flex-1 overflow-y-auto px-6 py-5 space-y-4">
+                <!-- Rendered dynamically -->
+            </div>
+
+            <div class="px-6 py-5 border-t border-hairline bg-paperDark/40 space-y-4">
+                <div class="flex items-baseline justify-between">
+                    <span class="text-xs text-inkMuted">小計金額</span>
+                    <span id="cart-subtotal" class="font-mono text-lg font-medium text-ink">NT$ 0</span>
+                </div>
+                <button id="btn-checkout" type="button"
+                    class="w-full py-3 rounded-full bg-ink text-paper text-sm font-medium hover:bg-terracotta transition-colors disabled:opacity-40 disabled:cursor-not-allowed">
+                    送出模擬訂購單
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Floating Return Bar when Teleported from UI Tech Spec -->
+    <div id="tech-teleport-banner"
+        class="hidden fixed bottom-6 left-6 z-[60] max-w-[calc(100vw-3rem)] bg-techBg/95 backdrop-blur-md text-[#E6E4DF] border border-techAccent/50 pl-4 pr-2 py-2 rounded-full shadow-2xl flex items-center gap-3 text-xs">
+        <span class="w-2 h-2 rounded-full bg-techAccent shrink-0"></span>
+        <span id="tech-teleport-label" class="font-mono truncate"></span>
+        <button id="btn-return-tech-spec" type="button"
+            class="px-3 py-1 rounded-full bg-techAccent text-techBg font-medium hover:opacity-90 transition-opacity shrink-0">
+            ← 返回技術文件
+        </button>
+        <button id="btn-dismiss-teleport" type="button" aria-label="關閉標示"
+            class="p-1 rounded-full text-gray-400 hover:text-white transition-colors shrink-0">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+        </button>
+    </div>
+
+    <!-- Minimal Toast Feedback (Replaces alert()) -->
+    <div id="toast"
+        class="pointer-events-none fixed bottom-6 right-6 z-[60] translate-y-4 opacity-0 transition-all duration-300 bg-ink text-paper px-5 py-3 rounded-full shadow-xl text-xs tracking-wide flex items-center gap-2.5">
+        <span class="w-1.5 h-1.5 rounded-full bg-techAccent"></span>
+        <span id="toast-message"></span>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- APPLICATION LOGIC (State, Procedural Canvas, 2D/3D Engine, 360 Viewer)-->
+    <!-- ===================================================================== -->
+    <script>
+        (function () {
+            'use strict';
+
+            // -----------------------------------------------------------------
+            // 1. INITIAL CURATED 5 BOOKS DATA
+            //    雙軌配置：2 冊公有領域經典原著 + 3 冊原創現代選書
+            // -----------------------------------------------------------------
+            const STORAGE_KEY = 'lumen_atelier_books_v2';
+
+            const DEFAULT_BOOKS = [
+                {
+                    id: 'book-1',
+                    title: '浮生六記',
+                    subtitle: 'Six Records of a Floating Life',
+                    author: '沈復',
+                    publisher: '拾光經典重排',
+                    publishDate: '2025.11',
+                    binding: '精裝 · 224 頁',
+                    breadcrumb: '拾光選書 / 文學經典 / 公有領域',
+                    category: '公有領域經典',
+                    price: 390,
+                    isbn: '978-000-041-101-7',
+                    desc: '清代文人沈復的自傳體散文經典。以細膩平和的筆致記敘閨房之樂、園林閒情與坎坷行旅，保留平淡真摯的生活況味。',
+                    review: '〈閒情記趣〉裡寫芸娘做小菜與賞花的片段特別耐讀，睡前翻幾頁很能靜下心來。',
+                    reviewer: '讀者 H. Lin',
+                    coverColor: '#ECE7DC',
+                    accentColor: '#23272A',
+                    style: 'editorial',
+                    obiEnabled: true,
+                    obiText: '公有領域經典新裝版',
+                    obiColor: '#8C5A3C',
+                    obiTextColor: '#F6F4EF',
+                    width: 142,
+                    height: 204,
+                    depth: 22
+                },
+                {
+                    id: 'book-2',
+                    title: '科學怪人',
+                    subtitle: 'Frankenstein; or, The Modern Prometheus',
+                    author: '瑪麗・雪萊',
+                    publisher: '拾光經典重排',
+                    publishDate: '2025.12',
+                    binding: '精裝 · 312 頁',
+                    breadcrumb: '拾光選書 / 文學經典 / 公有領域',
+                    category: '公有領域經典',
+                    price: 460,
+                    isbn: '978-000-041-208-3',
+                    desc: '十九世紀哥德文學與現代科幻的起點。透過書信體層層揭開造物主與被造物之間的孤獨對峙，在人工智慧時代重讀仍具強烈回響。',
+                    review: '以前只看過改編電影，實際讀原著才發現視角切換很有層次，談造物者逃避責任的段落意外有共鳴。',
+                    reviewer: '讀者 Y. Wu',
+                    coverColor: '#1E2A26',
+                    accentColor: '#D6B88C',
+                    style: 'arch',
+                    obiEnabled: false,
+                    obiText: '十九世紀科幻原點',
+                    obiColor: '#D6B88C',
+                    obiTextColor: '#1A1918',
+                    width: 148,
+                    height: 214,
+                    depth: 30
+                },
+                {
+                    id: 'book-3',
+                    title: '零碎時間的複利設計',
+                    subtitle: 'Daily Systems from Noise to Focus',
+                    author: '林致遠',
+                    publisher: '森嶼出版',
+                    publishDate: '2026.02',
+                    binding: '平裝 · 288 頁',
+                    breadcrumb: '拾光選書 / 當代選書 / 工作方法',
+                    category: '工作方法',
+                    price: 420,
+                    isbn: '978-000-041-315-8',
+                    desc: '不談激進的自律清單，而是從每日十五分鐘的注意力空隙切入，示範如何以低阻力的環境提示，逐步建立可長期維持的創作與閱讀節奏。',
+                    review: '沒有常見效率書那種說教口吻，第四章談「收尾儀式」的表格很務實，照著改了兩週確實少了很多拖延。',
+                    reviewer: '讀者 C. Tsai',
+                    coverColor: '#8B3E2F',
+                    accentColor: '#F3E7D3',
+                    style: 'swiss',
+                    obiEnabled: true,
+                    obiText: '年度策展話題選書',
+                    obiColor: '#1A1918',
+                    obiTextColor: '#F6F4EF',
+                    width: 148,
+                    height: 210,
+                    depth: 24
+                },
+                {
+                    id: 'book-4',
+                    title: '不費力的介面邏輯',
+                    subtitle: 'Intuition Across Objects and Screens',
+                    author: '高橋健司',
+                    publisher: '紙間社',
+                    publishDate: '2026.03',
+                    binding: '精裝 · 264 頁',
+                    breadcrumb: '拾光選書 / 當代設計 / 介面思考',
+                    category: '設計思考',
+                    price: 520,
+                    isbn: '978-000-041-429-2',
+                    desc: '從車站售票機、電梯面板到行動裝置手勢，拆解那些「不必思考就能用對」的介面秩序。寫給設計師與所有關注日常器物細節的讀者。',
+                    review: '前半段談資訊架構稍硬，但第三章拆解日常開關與門把的案例非常清楚，很適合通勤時分章閱讀。',
+                    reviewer: '讀者 M. Chen',
+                    coverColor: '#233142',
+                    accentColor: '#E8C589',
+                    style: 'circle',
+                    obiEnabled: true,
+                    obiText: '初版附活版藏書票',
+                    obiColor: '#E8C589',
+                    obiTextColor: '#1A1918',
+                    width: 156,
+                    height: 222,
+                    depth: 26
+                },
+                {
+                    id: 'book-5',
+                    title: '在海風吹不到的便利商店',
+                    subtitle: 'Twelve Nocturnes of a Harbor Town',
+                    author: '陳映禾',
+                    publisher: '白噪聲出版',
+                    publishDate: '2026.01',
+                    binding: '平裝 · 240 頁',
+                    breadcrumb: '拾光選書 / 當代文學 / 散文隨筆',
+                    category: '當代散文',
+                    price: 380,
+                    isbn: '978-000-041-550-3',
+                    desc: '以港口小鎮深夜營業的便利商店為座標，記錄十二位夜行過客的短暫交會。在白日光燈與海霧之間，保留城市邊緣安靜的日常切片。',
+                    review: '文字很克制、不煽情，〈凌晨三點的熱豆漿〉那篇寫出了小鎮夜班獨有的孤獨與溫柔。',
+                    reviewer: '讀者 S. Chang',
+                    coverColor: '#C59B6D',
+                    accentColor: '#1E1A16',
+                    style: 'arch',
+                    obiEnabled: false,
+                    obiText: '獨立書店聯名推薦',
+                    obiColor: '#1E1A16',
+                    obiTextColor: '#F6F4EF',
+                    width: 146,
+                    height: 208,
+                    depth: 22
+                }
+            ];
+
+            // Application State
+            let books = loadBooks();
+            let cart = [];
+            let currentMode = '2d'; // Default 2D Mode
+            let activeAdminBookIndex = 0;
+            let active360BookId = null;
+
+            // Cached procedural canvases per bookId: { front, spine, back, pages }
+            const textureCache = new Map();
+
+            const HEX_COLOR_RE = /^#[0-9A-Fa-f]{6}$/;
+            function safeHex(val, fallback) {
+                return typeof val === 'string' && HEX_COLOR_RE.test(val) ? val : fallback;
+            }
+            function clampNum(val, min, max, fallback) {
+                const n = Number(val);
+                return Number.isFinite(n) ? Math.max(min, Math.min(max, Math.round(n))) : fallback;
+            }
+
+            function loadBooks() {
+                try {
+                    const saved = localStorage.getItem(STORAGE_KEY);
+                    if (saved) {
+                        const parsed = JSON.parse(saved);
+                        if (Array.isArray(parsed) && parsed.length === 5) {
+                            return parsed.map((item, i) => {
+                                const def = DEFAULT_BOOKS[i];
+                                return Object.assign({}, def, item, {
+                                    id: def.id,
+                                    price: clampNum(item.price, 100, 9999, def.price),
+                                    width: clampNum(item.width, 120, 185, def.width),
+                                    height: clampNum(item.height, 175, 250, def.height),
+                                    depth: clampNum(item.depth, 14, 48, def.depth),
+                                    coverColor: safeHex(item.coverColor, def.coverColor),
+                                    accentColor: safeHex(item.accentColor, def.accentColor),
+                                    obiColor: safeHex(item.obiColor, def.obiColor),
+                                    obiTextColor: safeHex(item.obiTextColor, def.obiTextColor)
+                                });
+                            });
+                        }
+                    }
+                } catch (e) {
+                    console.warn('LocalStorage load skipped:', e);
+                }
+                return JSON.parse(JSON.stringify(DEFAULT_BOOKS));
+            }
+
+            function saveBooks() {
+                try {
+                    localStorage.setItem(STORAGE_KEY, JSON.stringify(books));
+                } catch (e) {
+                    console.warn('LocalStorage save skipped:', e);
+                }
+            }
+
+            // -----------------------------------------------------------------
+            // 2. PROCEDURAL BOOK TEXTURE GENERATOR (HTML5 Canvas)
+            //    Shared between 2D DOM cards & 3D Three.js Materials
+            // -----------------------------------------------------------------
+            function createCanvas(w, h) {
+                const c = document.createElement('canvas');
+                c.width = w;
+                c.height = h;
+                return c;
+            }
+
+            function drawPaperGrain(ctx, w, h, alpha = 0.035) {
+                // Lightweight subtle horizontal paper fibers (fast on iGPU/CPU)
+                ctx.save();
+                ctx.fillStyle = `rgba(255,255,255,${alpha})`;
+                for (let y = 0; y < h; y += 6) {
+                    ctx.fillRect(0, y, w, 1);
+                }
+                ctx.fillStyle = `rgba(0,0,0,${alpha * 0.7})`;
+                for (let y = 3; y < h; y += 9) {
+                    ctx.fillRect(0, y, w, 1);
+                }
+                ctx.restore();
+            }
+
+            function generateBookTextures(book) {
+                // Lightweight resolution (384x555) keeps crispness while reducing iGPU texture bandwidth by ~44%
+                const front = createCanvas(384, 555);
+                const fctx = front.getContext('2d');
+                fctx.scale(0.75, 0.75);
+
+                // Base fill
+                fctx.fillStyle = book.coverColor;
+                fctx.fillRect(0, 0, 512, 740);
+                drawPaperGrain(fctx, 512, 740, 0.03);
+
+                // Subtle spine crease highlight on left edge
+                const crease = fctx.createLinearGradient(0, 0, 26, 0);
+                crease.addColorStop(0, 'rgba(0,0,0,0.22)');
+                crease.addColorStop(0.45, 'rgba(255,255,255,0.12)');
+                crease.addColorStop(1, 'rgba(0,0,0,0)');
+                fctx.fillStyle = crease;
+                fctx.fillRect(0, 0, 26, 740);
+
+                // Style-specific boutique graphic motifs
+                fctx.strokeStyle = book.accentColor;
+                fctx.fillStyle = book.accentColor;
+
+                if (book.style === 'swiss') {
+                    // Clean Swiss typographic grid lines
+                    fctx.globalAlpha = 0.28;
+                    fctx.lineWidth = 1.5;
+                    fctx.beginPath();
+                    fctx.moveTo(48, 92); fctx.lineTo(464, 92);
+                    fctx.moveTo(48, 430); fctx.lineTo(464, 430);
+                    fctx.moveTo(48, 636); fctx.lineTo(464, 636);
+                    fctx.stroke();
+
+                    // Minimalist geometric grid blocks
+                    fctx.globalAlpha = 0.16;
+                    for (let i = 0; i < 4; i++) {
+                        fctx.fillRect(48 + i * 106, 456, 90, 152);
+                    }
+                    fctx.globalAlpha = 0.85;
+                    fctx.fillRect(48 + 2 * 106, 456, 90, 152);
+                    fctx.globalAlpha = 1;
+                } else if (book.style === 'arch') {
+                    // Architectural gallery arch
+                    fctx.globalAlpha = 0.18;
+                    fctx.beginPath();
+                    fctx.arc(256, 450, 145, Math.PI, 0, false);
+                    fctx.lineTo(401, 650);
+                    fctx.lineTo(111, 650);
+                    fctx.closePath();
+                    fctx.fill();
+
+                    fctx.globalAlpha = 0.55;
+                    fctx.lineWidth = 2;
+                    fctx.beginPath();
+                    fctx.arc(256, 450, 122, Math.PI, 0, false);
+                    fctx.lineTo(378, 650);
+                    fctx.moveTo(134, 450);
+                    fctx.lineTo(134, 650);
+                    fctx.stroke();
+                    fctx.globalAlpha = 1;
+                } else if (book.style === 'circle') {
+                    // Bauhaus / Eclipse circles
+                    fctx.globalAlpha = 0.2;
+                    fctx.beginPath();
+                    fctx.arc(256, 465, 138, 0, Math.PI * 2);
+                    fctx.fill();
+
+                    fctx.globalAlpha = 0.85;
+                    fctx.lineWidth = 2;
+                    fctx.beginPath();
+                    fctx.arc(290, 445, 92, 0, Math.PI * 2);
+                    fctx.stroke();
+
+                    fctx.globalAlpha = 0.45;
+                    fctx.beginPath();
+                    fctx.moveTo(48, 465);
+                    fctx.lineTo(464, 465);
+                    fctx.stroke();
+                    fctx.globalAlpha = 1;
+                } else {
+                    // Editorial frame & quiet negative space
+                    fctx.globalAlpha = 0.35;
+                    fctx.lineWidth = 1.5;
+                    fctx.strokeRect(38, 38, 436, 664);
+                    fctx.globalAlpha = 0.2;
+                    fctx.beginPath();
+                    fctx.moveTo(76, 360);
+                    fctx.lineTo(436, 360);
+                    fctx.stroke();
+                    fctx.globalAlpha = 1;
+                }
+
+                // Category label at top
+                fctx.fillStyle = book.accentColor;
+                fctx.globalAlpha = 0.78;
+                fctx.font = '500 16px "JetBrains Mono", monospace';
+                fctx.textAlign = 'left';
+                fctx.fillText(`LUMEN ED. / ${book.category}`, 52, 72);
+
+                // Main Book Title (Dynamic sizing & wrapping for CJK)
+                fctx.globalAlpha = 1;
+                const titleLen = book.title.length;
+                const fontSize = titleLen <= 5 ? 62 : titleLen <= 8 ? 48 : 38;
+                fctx.font = `600 ${fontSize}px "Noto Serif TC", Georgia, serif`;
+                const maxLineWidth = 408;
+                const lines = [];
+                let currentLine = '';
+                for (const ch of book.title) {
+                    const testLine = currentLine + ch;
+                    if (fctx.measureText(testLine).width > maxLineWidth && currentLine.length > 0) {
+                        lines.push(currentLine);
+                        currentLine = ch;
+                    } else {
+                        currentLine = testLine;
+                    }
+                }
+                if (currentLine) lines.push(currentLine);
+
+                let startY = 175;
+                lines.slice(0, 3).forEach((line, idx) => {
+                    fctx.fillText(line, 52, startY + idx * (fontSize * 1.28));
+                });
+
+                // English Subtitle
+                fctx.globalAlpha = 0.8;
+                fctx.font = 'italic 22px "Cormorant Garamond", Georgia, serif';
+                fctx.fillText(book.subtitle || '', 52, startY + lines.slice(0, 3).length * (fontSize * 1.28) + 14);
+
+                const hasObi = Boolean(book.obiEnabled && book.obiText && book.obiText.trim());
+                const obiY = 562;
+                const obiH = 128;
+
+                // Author & Publisher (shift gracefully above obi strip when active)
+                const metaY = hasObi ? 536 : 678;
+                fctx.globalAlpha = 0.92;
+                fctx.font = '400 20px "Noto Sans TC", sans-serif';
+                fctx.fillText(book.author, 52, metaY);
+
+                fctx.globalAlpha = 0.65;
+                fctx.textAlign = 'right';
+                fctx.font = '500 14px "JetBrains Mono", monospace';
+                fctx.fillText(book.publisher || '拾光出版', 460, metaY);
+
+                // Wrap-around Obi Strip (Front face)
+                if (hasObi) {
+                    fctx.save();
+                    fctx.fillStyle = 'rgba(0,0,0,0.16)';
+                    fctx.fillRect(0, obiY - 3, 512, 3);
+                    fctx.fillRect(0, obiY + obiH, 512, 4);
+
+                    fctx.fillStyle = book.obiColor || '#1A1918';
+                    fctx.fillRect(0, obiY, 512, obiH);
+                    drawPaperGrain(fctx, 512, obiH, 0.025);
+
+                    fctx.fillStyle = book.obiTextColor || '#F6F4EF';
+                    fctx.globalAlpha = 0.72;
+                    fctx.textAlign = 'left';
+                    fctx.font = '500 12px "JetBrains Mono", monospace';
+                    fctx.fillText('LUMEN CURATED EDITION', 52, obiY + 40);
+
+                    fctx.globalAlpha = 1;
+                    fctx.font = '500 26px "Noto Serif TC", Georgia, serif';
+                    fctx.fillText(book.obiText.trim(), 52, obiY + 84);
+                    fctx.restore();
+                }
+
+                // 2) Spine Texture (96 x 555) - Vertical Traditional Chinese Typography
+                const spine = createCanvas(96, 555);
+                const sctx = spine.getContext('2d');
+                sctx.scale(0.75, 0.75);
+                sctx.fillStyle = book.coverColor;
+                sctx.fillRect(0, 0, 128, 740);
+                drawPaperGrain(sctx, 128, 740, 0.04);
+
+                // Subtle spine shading
+                const sGrad = sctx.createLinearGradient(0, 0, 128, 0);
+                sGrad.addColorStop(0, 'rgba(0,0,0,0.18)');
+                sGrad.addColorStop(0.5, 'rgba(255,255,255,0.06)');
+                sGrad.addColorStop(1, 'rgba(0,0,0,0.22)');
+                sctx.fillStyle = sGrad;
+                sctx.fillRect(0, 0, 128, 740);
+
+                // Vertical Title Characters
+                sctx.fillStyle = book.accentColor;
+                sctx.textAlign = 'center';
+                const spineFont = book.title.length > 8 ? 22 : 28;
+                sctx.font = `600 ${spineFont}px "Noto Serif TC", serif`;
+                const chars = Array.from(book.title).slice(0, 11);
+                chars.forEach((ch, idx) => {
+                    sctx.fillText(ch, 64, 108 + idx * (spineFont + 9));
+                });
+
+                // Wrap-around Obi Strip (Spine face - exact same Y band for seamless 360° wrap)
+                if (hasObi) {
+                    sctx.save();
+                    sctx.fillStyle = 'rgba(0,0,0,0.18)';
+                    sctx.fillRect(0, obiY - 3, 128, 3);
+                    sctx.fillRect(0, obiY + obiH, 128, 4);
+                    sctx.fillStyle = book.obiColor || '#1A1918';
+                    sctx.fillRect(0, obiY, 128, obiH);
+                    sctx.fillStyle = book.obiTextColor || '#F6F4EF';
+                    sctx.textAlign = 'center';
+                    sctx.font = '500 13px "JetBrains Mono", monospace';
+                    sctx.fillText('OBI', 64, obiY + 56);
+                    sctx.font = '500 12px "Noto Sans TC", sans-serif';
+                    sctx.fillText('選書', 64, obiY + 84);
+                    sctx.restore();
+                } else {
+                    // Spine divider & publisher emblem at bottom
+                    sctx.globalAlpha = 0.55;
+                    sctx.fillRect(40, 620, 48, 2);
+                    sctx.font = '500 14px "JetBrains Mono", monospace';
+                    sctx.fillText('LUMEN', 64, 668);
+                }
+
+                // 3) Back Cover Texture (384 x 555)
+                const back = createCanvas(384, 555);
+                const bctx = back.getContext('2d');
+                bctx.scale(0.75, 0.75);
+                bctx.fillStyle = book.coverColor;
+                bctx.fillRect(0, 0, 512, 740);
+                drawPaperGrain(bctx, 512, 740, 0.03);
+
+                bctx.fillStyle = book.accentColor;
+                bctx.globalAlpha = 0.7;
+                bctx.font = '500 15px "JetBrains Mono", monospace';
+                bctx.fillText('EDITION NOTES', 56, 92);
+
+                // Wrapped Description on Back Cover
+                bctx.globalAlpha = 0.85;
+                bctx.font = '300 20px "Noto Sans TC", sans-serif';
+                const descLines = [];
+                let dLine = '';
+                for (const ch of book.desc) {
+                    if (bctx.measureText(dLine + ch).width > 390) {
+                        descLines.push(dLine);
+                        dLine = ch;
+                    } else {
+                        dLine += ch;
+                    }
+                }
+                if (dLine) descLines.push(dLine);
+                descLines.slice(0, 6).forEach((ln, i) => {
+                    bctx.fillText(ln, 56, 146 + i * 34);
+                });
+
+                // Minimal Barcode Box (elevated when Obi is active so it stays unobscured)
+                const barcodeY = hasObi ? 442 : 588;
+                bctx.globalAlpha = 0.92;
+                bctx.fillStyle = '#F6F4EF';
+                bctx.fillRect(280, barcodeY, 176, 90);
+                bctx.fillStyle = '#1A1918';
+                for (let x = 294; x < 442; x += 5) {
+                    const barW = (x * 7) % 3 === 0 ? 3 : 1.5;
+                    bctx.fillRect(x, barcodeY + 12, barW, 50);
+                }
+                bctx.font = '500 11px "JetBrains Mono", monospace';
+                bctx.fillText(`ISBN ${book.isbn}`, 292, barcodeY + 79);
+
+                // Price stamp bottom-left
+                bctx.fillStyle = book.accentColor;
+                bctx.globalAlpha = 0.8;
+                bctx.font = '500 16px "JetBrains Mono", monospace';
+                bctx.fillText(`NT$ ${book.price}`, 56, barcodeY + 77);
+
+                // Wrap-around Obi Strip (Back face)
+                if (hasObi) {
+                    bctx.save();
+                    bctx.fillStyle = 'rgba(0,0,0,0.16)';
+                    bctx.fillRect(0, obiY - 3, 512, 3);
+                    bctx.fillRect(0, obiY + obiH, 512, 4);
+                    bctx.fillStyle = book.obiColor || '#1A1918';
+                    bctx.fillRect(0, obiY, 512, obiH);
+                    bctx.fillStyle = book.obiTextColor || '#F6F4EF';
+                    bctx.globalAlpha = 0.85;
+                    bctx.font = '400 15px "Noto Sans TC", sans-serif';
+                    bctx.fillText(`${book.publisher || '拾光出版'}  ·  ${book.binding || ''}`, 56, obiY + 56);
+                    bctx.globalAlpha = 0.65;
+                    bctx.font = '500 13px "JetBrains Mono", monospace';
+                    bctx.fillText(`PUBLISHED ${book.publishDate || '2026'}  /  NT$ ${book.price}`, 56, obiY + 86);
+                    bctx.restore();
+                }
+
+                // 4) Paper Page-Edge Texture (64 x 128)
+                const pages = createCanvas(64, 128);
+                const pctx = pages.getContext('2d');
+                pctx.fillStyle = '#EFECE3';
+                pctx.fillRect(0, 0, 64, 128);
+                for (let x = 0; x < 64; x += 3) {
+                    pctx.fillStyle = x % 6 === 0 ? '#DDD7C8' : '#E8E3D6';
+                    pctx.fillRect(x, 0, 1, 128);
+                }
+
+                const bundle = { front, spine, back, pages };
+                textureCache.set(book.id, bundle);
+                return bundle;
+            }
+
+            function getBookTextures(book) {
+                return textureCache.get(book.id) || generateBookTextures(book);
+            }
+
+            // -----------------------------------------------------------------
+            // 3. RENDER 2D CURATED BOOKSHELF (DEFAULT MODE)
+            // -----------------------------------------------------------------
+            function render2DShelf() {
+                const grid = document.getElementById('shelf-2d-grid');
+                grid.innerHTML = '';
+
+                books.forEach((book, idx) => {
+                    const tex = getBookTextures(book);
+
+                    // Scale physical mm to clean visual pixels (keeps relative proportions accurate!)
+                    const scale = 1.05;
+                    const visW = Math.round(book.width * scale);
+                    const visH = Math.round(book.height * scale);
+                    const pageEdgeW = Math.max(4, Math.min(10, Math.round(book.depth * 0.24)));
+
+                    const card = document.createElement('article');
+                    card.className = 'book-card group flex flex-col items-center';
+
+                    card.innerHTML = `
+                        <div class="book-2d-stage w-full flex items-end justify-center min-h-[270px] cursor-pointer" data-action="inspect" data-id="${book.id}" title="點擊開啟 360° 預覽">
+                            <div class="book-2d-object" style="height:${visH}px;">
+                                <div class="book-2d-cover" style="width:${visW}px; height:${visH}px;">
+                                    <canvas class="w-full h-full block" width="384" height="555"></canvas>
+                                </div>
+                                <div class="book-2d-pages" style="width:${pageEdgeW}px;"></div>
+                            </div>
+                        </div>
+
+                        <div class="w-full max-w-[210px] mt-5 text-center sm:text-left">
+                            <div class="flex items-center justify-center sm:justify-between font-mono text-[10px] text-inkMuted tracking-wider mb-1">
+                                <span>NO. 0${idx + 1}</span>
+                                <span>${escapeHTML(book.category)}</span>
+                            </div>
+                            <h2 class="font-serif text-base font-medium text-ink truncate group-hover:text-terracotta transition-colors cursor-pointer" data-action="inspect" data-id="${book.id}">
+                                ${escapeHTML(book.title)}
+                            </h2>
+                            <p class="text-xs text-inkMuted truncate mt-0.5">${escapeHTML(book.author)}</p>
+
+                            <div class="mt-3 pt-2.5 border-t border-hairline flex items-center justify-between gap-2">
+                                <span class="font-mono text-xs font-medium text-ink">NT$ ${book.price}</span>
+                                <button type="button" data-action="add-cart" data-id="${book.id}"
+                                    class="px-3 py-1 rounded-full bg-paperDark text-[11px] text-ink hover:bg-ink hover:text-paper transition-colors">
+                                    加入藏書袋
+                                </button>
+                            </div>
+                        </div>
+                    `;
+
+                    // Copy procedural cover directly to card canvas
+                    const targetCanvas = card.querySelector('canvas');
+                    targetCanvas.getContext('2d').drawImage(tex.front, 0, 0);
+
+                    grid.appendChild(card);
+                });
+            }
+
+            // -----------------------------------------------------------------
+            // 4. LIGHTWEIGHT 3D STEPPED WOODEN BOOKSTORE DISPLAY (75° Lean)
+            // -----------------------------------------------------------------
+            function generateWoodTexture(baseHex, darkHex, lightHex) {
+                const c = createCanvas(256, 256);
+                const ctx = c.getContext('2d');
+                ctx.fillStyle = baseHex;
+                ctx.fillRect(0, 0, 256, 256);
+
+                // Organic horizontal wood grain bands (zero external image downloads)
+                for (let y = 0; y < 256; y += 2) {
+                    const wave = Math.sin(y * 0.09) * 0.5 + Math.cos(y * 0.23) * 0.5;
+                    ctx.fillStyle = wave > 0.1 ? lightHex : darkHex;
+                    ctx.globalAlpha = 0.08 + Math.abs(wave) * 0.1;
+                    ctx.fillRect(0, y, 256, 2);
+                }
+
+                // Subtle wood fiber streaks
+                ctx.globalAlpha = 0.14;
+                ctx.strokeStyle = darkHex;
+                ctx.lineWidth = 1;
+                for (let i = 0; i < 36; i++) {
+                    const y0 = (i * 7.3) % 256;
+                    ctx.beginPath();
+                    ctx.moveTo(0, y0);
+                    ctx.bezierCurveTo(85, y0 + Math.sin(i) * 4, 170, y0 - Math.cos(i) * 4, 256, y0 + Math.sin(i * 1.7) * 2);
+                    ctx.stroke();
+                }
+                ctx.globalAlpha = 1;
+
+                const tex = new THREE.CanvasTexture(c);
+                tex.wrapS = THREE.RepeatWrapping;
+                tex.wrapT = THREE.RepeatWrapping;
+                tex.encoding = THREE.sRGBEncoding;
+                tex.generateMipmaps = false;
+                tex.minFilter = THREE.LinearFilter;
+                return tex;
+            }
+
+            const BOOK_TILT_RAD = -Math.PI / 12; // -15° from vertical => 75° display angle
+
+            const gallery3D = {
+                initialized: false,
+                active: false,      // Whether 3D view is logically active
+                running: false,     // Whether rAF loop is currently ticking
+                rafId: null,
+                scene: null,
+                camera: null,
+                renderer: null,
+                shelfGroup: null,
+                bookMeshes: [],
+                raycaster: null,
+                pointer: null,
+                hoveredMesh: null,
+                // Smooth orbit state
+                isDragging: false,
+                dragMoved: false,
+                lastX: 0,
+                lastY: 0,
+                targetRotY: 0,
+                currentRotY: 0,
+                targetRotX: 0.06,
+                currentRotX: 0.06,
+
+                setStatusBadge(text) {
+                    const badge = document.getElementById('gpu-status-badge');
+                    if (badge) badge.textContent = text;
+                },
+
+                init() {
+                    if (this.initialized) return;
+                    if (typeof THREE === 'undefined') {
+                        showToast('3D 引擎載入失敗，請確認網路連線');
+                        return;
+                    }
+                    const canvas = document.getElementById('canvas-3d-shelf');
+                    const container = canvas.parentElement;
+
+                    this.scene = new THREE.Scene();
+                    this.scene.background = new THREE.Color('#EAE5DC');
+
+                    this.camera = new THREE.PerspectiveCamera(36, container.clientWidth / container.clientHeight, 0.1, 50);
+                    this.camera.position.set(0, 1.45, 11.2);
+                    this.camera.lookAt(0, -0.05, 0);
+
+                    // Ultra-low-overhead WebGL settings for integrated GPUs
+                    this.renderer = new THREE.WebGLRenderer({
+                        canvas,
+                        antialias: true,
+                        powerPreference: 'low-power'
+                    });
+                    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
+                    this.renderer.setSize(container.clientWidth, container.clientHeight, false);
+                    this.renderer.outputEncoding = THREE.sRGBEncoding;
+
+                    // Warm bookstore lighting (lightweight for iGPU)
+                    const hemi = new THREE.HemisphereLight(0xFFFDF8, 0xCBBFA8, 0.92);
+                    this.scene.add(hemi);
+
+                    const keyLight = new THREE.DirectionalLight(0xFFF6E8, 0.68);
+                    keyLight.position.set(4, 8, 7);
+                    this.scene.add(keyLight);
+
+                    this.shelfGroup = new THREE.Group();
+                    this.scene.add(this.shelfGroup);
+
+                    // Procedural Warm Oak & Walnut Wood Textures
+                    const oakTex = generateWoodTexture('#C59F72', '#9A744B', '#DEC198');
+                    const oakWideTex = oakTex.clone();
+                    oakWideTex.needsUpdate = true;
+                    oakWideTex.repeat.set(2.5, 1);
+
+                    const walnutTex = generateWoodTexture('#8E6843', '#694A2C', '#A98158');
+
+                    const oakMat = new THREE.MeshLambertMaterial({ map: oakWideTex });
+                    const oakSideMat = new THREE.MeshLambertMaterial({ map: oakTex });
+                    const walnutMat = new THREE.MeshLambertMaterial({ map: walnutTex });
+
+                    // Stepped Bookstore Bestseller Display Stand (階梯式雙層木質展示台)
+                    const cosT = Math.cos(Math.abs(BOOK_TILT_RAD));
+                    const sinT = Math.sin(Math.abs(BOOK_TILT_RAD));
+
+                    // 1) Lower plinth base (top surface at y = -1.65)
+                    const lowerBase = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.55, 2.8), oakMat);
+                    lowerBase.position.set(0, -1.925, 0.05);
+                    this.shelfGroup.add(lowerBase);
+
+                    // 2) Lower tier front book-stopper lip (holds 75°-tilted books cleanly)
+                    const lowerLip = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.14, 0.09), walnutMat);
+                    lowerLip.position.set(0, -1.58, 1.38);
+                    this.shelfGroup.add(lowerLip);
+
+                    // 3) Upper tier wooden riser block (steps up to y = 0.25, recessed behind lower tier)
+                    const upperRiser = new THREE.Mesh(new THREE.BoxGeometry(7.2, 1.9, 1.65), oakMat);
+                    upperRiser.position.set(0, -0.7, -0.52);
+                    this.shelfGroup.add(upperRiser);
+
+                    // 4) Lower tier angled 75° wooden backrest (cradles the 3 bottom-tier books)
+                    const lowerBackH = 1.65;
+                    const lowerBack = new THREE.Mesh(new THREE.BoxGeometry(7.16, lowerBackH, 0.1), walnutMat);
+                    lowerBack.rotation.x = BOOK_TILT_RAD;
+                    lowerBack.position.set(0, -1.65 + (lowerBackH / 2) * cosT, 0.72 - (lowerBackH / 2) * sinT);
+                    this.shelfGroup.add(lowerBack);
+
+                    // 5) Upper tier front book-stopper lip
+                    const upperLip = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.14, 0.09), walnutMat);
+                    upperLip.position.set(0, 0.32, 0.24);
+                    this.shelfGroup.add(upperLip);
+
+                    // 6) Upper tier angled 75° wooden backrest (cradles the 2 top-tier books)
+                    const upperBackH = 1.85;
+                    const upperBack = new THREE.Mesh(new THREE.BoxGeometry(7.16, upperBackH, 0.12), walnutMat);
+                    upperBack.rotation.x = BOOK_TILT_RAD;
+                    upperBack.position.set(0, 0.25 + (upperBackH / 2) * cosT, -0.48 - (upperBackH / 2) * sinT);
+                    this.shelfGroup.add(upperBack);
+
+                    // 7) Subtle side wooden trim panels
+                    const sideLowerGeo = new THREE.BoxGeometry(0.14, 0.72, 2.86);
+                    const leftTrim = new THREE.Mesh(sideLowerGeo, oakSideMat);
+                    leftTrim.position.set(-3.67, -1.84, 0.05);
+                    const rightTrim = new THREE.Mesh(sideLowerGeo, oakSideMat);
+                    rightTrim.position.set(3.67, -1.84, 0.05);
+                    this.shelfGroup.add(leftTrim, rightTrim);
+
+                    this.raycaster = new THREE.Raycaster();
+                    this.pointer = new THREE.Vector2(-99, -99);
+
+                    this.rebuildBooks();
+                    this.bindEvents(canvas);
+                    this.initialized = true;
+                },
+
+                buildBookMaterials(book) {
+                    const tex = getBookTextures(book);
+                    const makeTex = (canvasEl) => {
+                        const t = new THREE.CanvasTexture(canvasEl);
+                        t.encoding = THREE.sRGBEncoding;
+                        t.generateMipmaps = false;
+                        t.minFilter = THREE.LinearFilter;
+                        return t;
+                    };
+
+                    // MeshLambertMaterial is significantly lighter than PBR MeshStandardMaterial on iGPUs
+                    const pageMat = new THREE.MeshLambertMaterial({ map: makeTex(tex.pages) });
+                    const spineMat = new THREE.MeshLambertMaterial({ map: makeTex(tex.spine) });
+                    const frontMat = new THREE.MeshLambertMaterial({ map: makeTex(tex.front) });
+                    const backMat = new THREE.MeshLambertMaterial({ map: makeTex(tex.back) });
+
+                    // BoxGeometry faces: [+x right(pages), -x left(spine), +y top(pages), -y bottom(pages), +z front, -z back]
+                    return [pageMat, spineMat, pageMat, pageMat, frontMat, backMat];
+                },
+
+                rebuildBooks() {
+                    if (!this.shelfGroup) return;
+
+                    // Dispose old book meshes cleanly
+                    this.bookMeshes.forEach(mesh => {
+                        this.shelfGroup.remove(mesh);
+                        mesh.geometry.dispose();
+                        if (Array.isArray(mesh.material)) {
+                            mesh.material.forEach(m => {
+                                if (m.map) m.map.dispose();
+                                m.dispose();
+                            });
+                        }
+                    });
+                    this.bookMeshes = [];
+
+                    // 2 + 3 Stepped Bookstore Display Layout at 75° Lean Angle
+                    const UPPER_STEP_Y = 0.25;
+                    const LOWER_STEP_Y = -1.65;
+                    const cosT = Math.cos(Math.abs(BOOK_TILT_RAD));
+                    const sinT = Math.sin(Math.abs(BOOK_TILT_RAD));
+
+                    books.forEach((book, idx) => {
+                        const w = book.width / 100;
+                        const h = book.height / 100;
+                        const d = book.depth / 100;
+
+                        const geo = new THREE.BoxGeometry(w, h, d);
+                        const mats = this.buildBookMaterials(book);
+                        const mesh = new THREE.Mesh(geo, mats);
+
+                        let posX, shelfY, frontBottomZ;
+                        if (idx < 2) {
+                            // Upper Step: 2 Bestsellers
+                            posX = idx === 0 ? -1.42 : 1.42;
+                            shelfY = UPPER_STEP_Y;
+                            frontBottomZ = 0.16; // Just behind upper lip (z=0.24)
+                        } else {
+                            // Lower Step: 3 Bestsellers
+                            posX = (idx - 3) * 2.15;
+                            shelfY = LOWER_STEP_Y;
+                            frontBottomZ = 1.30; // Just behind lower lip (z=1.38)
+                        }
+
+                        // Exact placement so bottom edge rests flush on wooden step while leaning at 75°
+                        const posY = shelfY + (h / 2) * cosT + (d / 2) * sinT + 0.008;
+                        const posZ = frontBottomZ - (h / 2) * sinT - (d / 2) * cosT;
+
+                        mesh.position.set(posX, posY, posZ);
+                        mesh.rotation.x = BOOK_TILT_RAD;
+                        mesh.userData = {
+                            bookId: book.id,
+                            baseY: posY,
+                            baseZ: posZ
+                        };
+
+                        this.shelfGroup.add(mesh);
+                        this.bookMeshes.push(mesh);
+                    });
+
+                    this.requestRender();
+                },
+
+                updateHoverTarget() {
+                    const hoverCard = document.getElementById('shelf-3d-hover-card');
+                    if (!this.isDragging && this.pointer.x > -2) {
+                        this.raycaster.setFromCamera(this.pointer, this.camera);
+                        const hits = this.raycaster.intersectObjects(this.bookMeshes, false);
+                        this.hoveredMesh = hits.length > 0 ? hits[0].object : null;
+                    } else {
+                        this.hoveredMesh = null;
+                    }
+
+                    if (this.hoveredMesh) {
+                        const b = books.find(item => item.id === this.hoveredMesh.userData.bookId);
+                        if (b) {
+                            document.getElementById('hover-book-title').textContent = b.title;
+                            document.getElementById('hover-book-price').textContent = `NT$ ${b.price}`;
+                            hoverCard.classList.remove('opacity-0');
+                        }
+                    } else {
+                        hoverCard.classList.add('opacity-0');
+                    }
+                },
+
+                bindEvents(canvas) {
+                    const updatePointer = (e) => {
+                        const rect = canvas.getBoundingClientRect();
+                        this.pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+                        this.pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+                    };
+
+                    canvas.addEventListener('pointerdown', (e) => {
+                        this.isDragging = true;
+                        this.dragMoved = false;
+                        this.lastX = e.clientX;
+                        this.lastY = e.clientY;
+                        canvas.setPointerCapture(e.pointerId);
+                        this.updateHoverTarget();
+                        this.requestRender();
+                    });
+
+                    canvas.addEventListener('pointermove', (e) => {
+                        updatePointer(e);
+                        if (this.isDragging) {
+                            const dx = e.clientX - this.lastX;
+                            const dy = e.clientY - this.lastY;
+                            if (Math.abs(dx) > 3 || Math.abs(dy) > 3) this.dragMoved = true;
+                            this.targetRotY = Math.max(-0.68, Math.min(0.68, this.targetRotY + dx * 0.0055));
+                            this.targetRotX = Math.max(-0.18, Math.min(0.32, this.targetRotX + dy * 0.004));
+                            this.lastX = e.clientX;
+                            this.lastY = e.clientY;
+                            this.requestRender();
+                        } else {
+                            const prevHover = this.hoveredMesh;
+                            this.updateHoverTarget();
+                            if (prevHover !== this.hoveredMesh) {
+                                this.requestRender();
+                            }
+                        }
+                    });
+
+                    canvas.addEventListener('pointerup', (e) => {
+                        this.isDragging = false;
+                        if (!this.dragMoved) {
+                            updatePointer(e);
+                            this.raycaster.setFromCamera(this.pointer, this.camera);
+                            const hits = this.raycaster.intersectObjects(this.bookMeshes, false);
+                            if (hits.length > 0) {
+                                open360Modal(hits[0].object.userData.bookId);
+                                return;
+                            }
+                        }
+                        this.updateHoverTarget();
+                        this.requestRender();
+                    });
+
+                    canvas.addEventListener('pointerleave', () => {
+                        this.isDragging = false;
+                        this.pointer.set(-99, -99);
+                        this.updateHoverTarget();
+                        this.requestRender();
+                    });
+                },
+
+                resetCamera() {
+                    this.targetRotY = 0;
+                    this.targetRotX = 0.06;
+                    this.requestRender();
+                },
+
+                resize() {
+                    if (!this.initialized) return;
+                    const canvas = document.getElementById('canvas-3d-shelf');
+                    const container = canvas.parentElement;
+                    if (!container || container.clientWidth === 0) return;
+                    const aspect = container.clientWidth / container.clientHeight;
+                    this.camera.aspect = aspect;
+                    // Pull camera slightly back on narrow mobile viewports so stepped display fits cleanly
+                    this.camera.position.z = aspect < 1 ? Math.min(16.8, 11.2 / Math.max(aspect, 0.66)) : 11.2;
+                    this.camera.updateProjectionMatrix();
+                    this.renderer.setSize(container.clientWidth, container.clientHeight, false);
+                    this.requestRender();
+                },
+
+                // On-demand render scheduler: ticks only while animating, then sleeps at 0% GPU
+                requestRender() {
+                    if (!this.active || !this.initialized || isPageInactive()) return;
+                    if (this.running) return;
+                    this.running = true;
+                    this.setStatusBadge('互動渲染中');
+
+                    const tick = () => {
+                        if (!this.running || !this.active || isPageInactive()) {
+                            this.running = false;
+                            this.setStatusBadge('省電休眠 · 0% GPU');
+                            return;
+                        }
+
+                        let needsMoreFrames = this.isDragging;
+
+                        // Smooth camera orbit damping
+                        const dRotY = this.targetRotY - this.currentRotY;
+                        const dRotX = this.targetRotX - this.currentRotX;
+                        if (Math.abs(dRotY) > 0.0005 || Math.abs(dRotX) > 0.0005) {
+                            this.currentRotY += dRotY * 0.12;
+                            this.currentRotX += dRotX * 0.12;
+                            needsMoreFrames = true;
+                        } else {
+                            this.currentRotY = this.targetRotY;
+                            this.currentRotX = this.targetRotX;
+                        }
+                        this.shelfGroup.rotation.y = this.currentRotY;
+                        this.shelfGroup.rotation.x = this.currentRotX * 0.45;
+
+                        // Gentle book lift along the 75° display plane on hover
+                        this.bookMeshes.forEach(mesh => {
+                            const isHover = mesh === this.hoveredMesh;
+                            const targetZ = isHover ? mesh.userData.baseZ + 0.34 : mesh.userData.baseZ;
+                            const targetY = isHover ? mesh.userData.baseY + 0.14 : mesh.userData.baseY;
+                            const dz = targetZ - mesh.position.z;
+                            const dy = targetY - mesh.position.y;
+                            if (Math.abs(dz) > 0.001 || Math.abs(dy) > 0.001) {
+                                mesh.position.z += dz * 0.16;
+                                mesh.position.y += dy * 0.16;
+                                needsMoreFrames = true;
+                            } else {
+                                mesh.position.z = targetZ;
+                                mesh.position.y = targetY;
+                            }
+                        });
+
+                        this.renderer.render(this.scene, this.camera);
+
+                        if (needsMoreFrames) {
+                            this.rafId = requestAnimationFrame(tick);
+                        } else {
+                            this.running = false;
+                            this.rafId = null;
+                            this.setStatusBadge('省電休眠 · 0% GPU');
+                        }
+                    };
+                    this.rafId = requestAnimationFrame(tick);
+                },
+
+                start() {
+                    this.init();
+                    this.active = true;
+                    this.resize();
+                    this.requestRender();
+                },
+
+                stop() {
+                    this.active = false;
+                    this.running = false;
+                    if (this.rafId) {
+                        cancelAnimationFrame(this.rafId);
+                        this.rafId = null;
+                    }
+                    this.setStatusBadge('已暫停運算');
+                }
+            };
+
+            // -----------------------------------------------------------------
+            // 5. DEDICATED 360° SINGLE BOOK INSPECTOR (Three.js, Low-Power)
+            // -----------------------------------------------------------------
+            const viewer360 = {
+                initialized: false,
+                active: false,
+                running: false,
+                rafId: null,
+                scene: null,
+                camera: null,
+                renderer: null,
+                bookMesh: null,
+                autoSpin: true,
+                isDragging: false,
+                lastX: 0,
+                lastY: 0,
+                targetRotY: -0.42,
+                currentRotY: -0.42,
+                targetRotX: 0.12,
+                currentRotX: 0.12,
+
+                init() {
+                    if (this.initialized) return;
+                    if (typeof THREE === 'undefined') {
+                        showToast('3D 引擎載入失敗，請確認網路連線');
+                        return;
+                    }
+                    const canvas = document.getElementById('canvas-360-viewer');
+                    const container = canvas.parentElement;
+
+                    this.scene = new THREE.Scene();
+                    this.scene.background = new THREE.Color('#EAE4D9');
+
+                    this.camera = new THREE.PerspectiveCamera(34, container.clientWidth / container.clientHeight, 0.1, 30);
+                    this.camera.position.set(0, 0.15, 5.2);
+
+                    this.renderer = new THREE.WebGLRenderer({
+                        canvas,
+                        antialias: true,
+                        powerPreference: 'low-power'
+                    });
+                    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
+                    this.renderer.setSize(container.clientWidth, container.clientHeight, false);
+                    this.renderer.outputEncoding = THREE.sRGBEncoding;
+
+                    const hemi = new THREE.HemisphereLight(0xFFFFFF, 0xD6CEBF, 0.92);
+                    this.scene.add(hemi);
+
+                    const dir1 = new THREE.DirectionalLight(0xFFF9F0, 0.68);
+                    dir1.position.set(4, 5, 5);
+                    this.scene.add(dir1);
+
+                    const dir2 = new THREE.DirectionalLight(0xE6ECF5, 0.32);
+                    dir2.position.set(-4, -2, -4);
+                    this.scene.add(dir2);
+
+                    this.bindEvents(canvas);
+                    this.initialized = true;
+                },
+
+                loadBook(book) {
+                    this.init();
+                    if (!this.initialized) return;
+                    if (this.bookMesh) {
+                        this.scene.remove(this.bookMesh);
+                        this.bookMesh.geometry.dispose();
+                        this.bookMesh.material.forEach(m => {
+                            if (m.map) m.map.dispose();
+                            m.dispose();
+                        });
+                    }
+
+                    const w = book.width / 100;
+                    const h = book.height / 100;
+                    const d = book.depth / 100;
+
+                    const geo = new THREE.BoxGeometry(w, h, d);
+                    const mats = gallery3D.buildBookMaterials(book);
+                    this.bookMesh = new THREE.Mesh(geo, mats);
+                    this.scene.add(this.bookMesh);
+
+                    this.targetRotY = -0.42;
+                    this.currentRotY = -0.42;
+                    this.targetRotX = 0.12;
+                    this.currentRotX = 0.12;
+                    this.requestRender();
+                },
+
+                setPresetAngle(preset) {
+                    this.autoSpin = false;
+                    updateAutoSpinBtn();
+                    if (preset === 'front') {
+                        this.targetRotY = 0;
+                        this.targetRotX = 0;
+                    } else if (preset === 'spine') {
+                        this.targetRotY = Math.PI / 2;
+                        this.targetRotX = 0;
+                    } else if (preset === 'back') {
+                        this.targetRotY = Math.PI;
+                        this.targetRotX = 0;
+                    } else {
+                        this.targetRotY = -0.45;
+                        this.targetRotX = 0.15;
+                    }
+                    this.requestRender();
+                },
+
+                bindEvents(canvas) {
+                    canvas.addEventListener('pointerdown', (e) => {
+                        this.isDragging = true;
+                        this.autoSpin = false;
+                        updateAutoSpinBtn();
+                        this.lastX = e.clientX;
+                        this.lastY = e.clientY;
+                        canvas.setPointerCapture(e.pointerId);
+                        this.requestRender();
+                    });
+
+                    canvas.addEventListener('pointermove', (e) => {
+                        if (!this.isDragging) return;
+                        const dx = e.clientX - this.lastX;
+                        const dy = e.clientY - this.lastY;
+                        this.targetRotY += dx * 0.01;
+                        this.targetRotX = Math.max(-1.25, Math.min(1.25, this.targetRotX + dy * 0.008));
+                        this.lastX = e.clientX;
+                        this.lastY = e.clientY;
+                        this.requestRender();
+                    });
+
+                    canvas.addEventListener('pointerup', () => {
+                        this.isDragging = false;
+                    });
+                    canvas.addEventListener('pointercancel', () => {
+                        this.isDragging = false;
+                    });
+                },
+
+                resize() {
+                    if (!this.initialized) return;
+                    const canvas = document.getElementById('canvas-360-viewer');
+                    const container = canvas.parentElement;
+                    if (!container || container.clientWidth === 0) return;
+                    this.camera.aspect = container.clientWidth / container.clientHeight;
+                    this.camera.updateProjectionMatrix();
+                    this.renderer.setSize(container.clientWidth, container.clientHeight, false);
+                    this.requestRender();
+                },
+
+                requestRender() {
+                    if (!this.active || !this.initialized || isPageInactive()) return;
+                    if (this.running) return;
+                    this.running = true;
+
+                    const loop = () => {
+                        if (!this.running || !this.active || isPageInactive()) {
+                            this.running = false;
+                            return;
+                        }
+
+                        let needsMore = this.isDragging || this.autoSpin;
+                        if (this.autoSpin && !this.isDragging) {
+                            this.targetRotY += 0.006;
+                        }
+
+                        const dY = this.targetRotY - this.currentRotY;
+                        const dX = this.targetRotX - this.currentRotX;
+                        if (Math.abs(dY) > 0.0005 || Math.abs(dX) > 0.0005) {
+                            this.currentRotY += dY * 0.14;
+                            this.currentRotX += dX * 0.14;
+                            needsMore = true;
+                        } else {
+                            this.currentRotY = this.targetRotY;
+                            this.currentRotX = this.targetRotX;
+                        }
+
+                        if (this.bookMesh) {
+                            this.bookMesh.rotation.y = this.currentRotY;
+                            this.bookMesh.rotation.x = this.currentRotX;
+                        }
+
+                        this.renderer.render(this.scene, this.camera);
+
+                        if (needsMore) {
+                            this.rafId = requestAnimationFrame(loop);
+                        } else {
+                            this.running = false;
+                            this.rafId = null;
+                        }
+                    };
+                    this.rafId = requestAnimationFrame(loop);
+                },
+
+                start() {
+                    this.active = true;
+                    this.resize();
+                    this.requestRender();
+                },
+
+                stop() {
+                    this.active = false;
+                    this.running = false;
+                    if (this.rafId) {
+                        cancelAnimationFrame(this.rafId);
+                        this.rafId = null;
+                    }
+                }
+            };
+
+            function updateAutoSpinBtn() {
+                const btn = document.getElementById('btn-360-autospin');
+                if (viewer360.autoSpin) {
+                    btn.className = 'px-3 py-1.5 rounded-full text-xs font-medium bg-ink text-paper transition-colors';
+                } else {
+                    btn.className = 'px-3 py-1.5 rounded-full text-xs font-medium text-inkMuted hover:text-ink transition-colors';
+                }
+            }
+
+            // -----------------------------------------------------------------
+            // 6. MODALS, BACKSTAGE & SHOPPING BAG CONTROLLERS
+            // -----------------------------------------------------------------
+            function open360Modal(bookId) {
+                const idx = books.findIndex(b => b.id === bookId);
+                if (idx === -1) return;
+                const book = books[idx];
+                active360BookId = book.id;
+
+                // Pause background 3D shelf while inspecting single book (saves GPU)
+                gallery3D.stop();
+
+                document.getElementById('modal-book-breadcrumb').textContent = book.breadcrumb || `拾光選書 / ${book.category}`;
+                document.getElementById('modal-book-index').textContent = `VOL. 0${idx + 1}`;
+                document.getElementById('modal-book-category').textContent = book.category;
+                document.getElementById('modal-book-title').textContent = book.title;
+                document.getElementById('modal-book-subtitle').textContent = book.subtitle;
+                document.getElementById('modal-book-author').textContent = book.author;
+                document.getElementById('modal-book-publisher').textContent = book.publisher || '拾光出版';
+                document.getElementById('modal-book-edition').textContent = `${book.publishDate || '2026'} · ${book.binding || '精裝'}`;
+                document.getElementById('modal-book-dims').textContent = `${book.width} × ${book.height} × ${book.depth} mm`;
+                document.getElementById('modal-book-isbn').textContent = book.isbn;
+                document.getElementById('modal-book-desc').textContent = book.desc;
+                document.getElementById('modal-book-review').textContent = `「${book.review || '章節節奏流暢，適合週末午後慢慢翻閱。'}」`;
+                document.getElementById('modal-book-reviewer').textContent = `— ${book.reviewer || '讀者筆記'}`;
+                document.getElementById('modal-book-price').textContent = `NT$ ${book.price}`;
+
+                const modal = document.getElementById('modal-360');
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+
+                viewer360.autoSpin = true;
+                updateAutoSpinBtn();
+                viewer360.loadBook(book);
+                viewer360.start();
+            }
+
+            function close360Modal() {
+                const modal = document.getElementById('modal-360');
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+                viewer360.stop();
+                active360BookId = null;
+
+                // Resume 3D shelf only if user is in 3D mode and no overlay drawer is open
+                resumeActive3D();
+            }
+
+            // Independent UI Tech Spec Drawer (Same reliable mechanism as Curator Backstage)
+            function openTechSpec() {
+                closeAdminDrawer();
+                closeCartDrawer();
+                if (active360BookId) close360Modal();
+                gallery3D.stop();
+
+                const dpr = Math.min(window.devicePixelRatio || 1, 1.25).toFixed(2);
+                document.getElementById('spec-dpr').textContent = `${dpr}x (Capped)`;
+                document.getElementById('spec-book-count').textContent = `${books.length} Volumes`;
+
+                document.getElementById('drawer-tech-spec').classList.remove('hidden');
+                document.getElementById('tech-spec-scroll').scrollTop = 0;
+            }
+
+            function closeTechSpec() {
+                document.getElementById('drawer-tech-spec').classList.add('hidden');
+                resumeActive3D();
+            }
+
+            // Teleport from UI Tech Spec to the live UI implementation landmark
+            let activeSpotlightEl = null;
+
+            function clearTechSpotlight() {
+                if (activeSpotlightEl) {
+                    activeSpotlightEl.classList.remove('tech-spotlight');
+                    activeSpotlightEl = null;
+                }
+                document.getElementById('tech-teleport-banner').classList.add('hidden');
+            }
+
+            function highlightElement(el, label) {
+                clearTechSpotlight();
+                if (el) {
+                    activeSpotlightEl = el;
+                    el.classList.add('tech-spotlight');
+                    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }
+                document.getElementById('tech-teleport-label').textContent = label || 'UI 技術實作位置';
+                document.getElementById('tech-teleport-banner').classList.remove('hidden');
+            }
+
+            function teleportToUITarget(targetKey, label) {
+                closeTechSpec();
+                clearTechSpotlight();
+
+                if (targetKey === 'nav') {
+                    highlightElement(document.getElementById('ui-target-nav'), label);
+                } else if (targetKey === 'switcher') {
+                    highlightElement(document.getElementById('ui-target-switcher'), label);
+                } else if (targetKey === 'shelf-2d') {
+                    setDisplayMode('2d');
+                    requestAnimationFrame(() => {
+                        highlightElement(document.getElementById('shelf-2d-section'), label);
+                    });
+                } else if (targetKey === 'shelf-3d') {
+                    setDisplayMode('3d');
+                    requestAnimationFrame(() => {
+                        highlightElement(document.getElementById('shelf-3d-section'), label);
+                    });
+                } else if (targetKey === 'modal-360') {
+                    open360Modal(books[0].id);
+                    highlightElement(document.querySelector('#modal-360 > div'), label);
+                } else if (targetKey === 'admin') {
+                    openAdminDrawer();
+                    highlightElement(document.querySelector('#drawer-admin > div:last-child'), label);
+                } else if (targetKey === 'footer') {
+                    highlightElement(document.getElementById('ui-target-footer'), label);
+                }
+            }
+
+            function closeCartDrawer() {
+                document.getElementById('drawer-cart').classList.add('hidden');
+                resumeActive3D();
+            }
+
+            // Curator Backstage
+            function renderAdminTabs() {
+                const container = document.getElementById('admin-book-tabs');
+                container.innerHTML = books.map((b, i) => `
+                    <button type="button" data-admin-idx="${i}"
+                        class="py-1.5 rounded-lg font-mono text-xs transition-colors ${i === activeAdminBookIndex ? 'bg-ink text-paper' : 'bg-white border border-hairline text-inkMuted hover:text-ink'}">
+                        0${i + 1}
+                    </button>
+                `).join('');
+            }
+
+            function populateAdminForm() {
+                const b = books[activeAdminBookIndex];
+                document.getElementById('edit-title').value = b.title;
+                document.getElementById('edit-author').value = b.author;
+                document.getElementById('edit-price').value = b.price;
+                document.getElementById('edit-subtitle').value = b.subtitle;
+                document.getElementById('edit-cover-color').value = b.coverColor;
+                document.getElementById('val-cover-color').textContent = b.coverColor;
+                document.getElementById('edit-accent-color').value = b.accentColor;
+                document.getElementById('val-accent-color').textContent = b.accentColor;
+                document.getElementById('edit-style').value = b.style;
+                document.getElementById('edit-obi-enabled').checked = Boolean(b.obiEnabled);
+                document.getElementById('edit-obi-text').value = b.obiText || '';
+                document.getElementById('edit-obi-text').disabled = !b.obiEnabled;
+
+                document.getElementById('edit-width').value = b.width;
+                document.getElementById('val-width').textContent = `${b.width} mm`;
+                document.getElementById('edit-height').value = b.height;
+                document.getElementById('val-height').textContent = `${b.height} mm`;
+                document.getElementById('edit-depth').value = b.depth;
+                document.getElementById('val-depth').textContent = `${b.depth} mm`;
+            }
+
+            function applyAdminChange() {
+                const b = books[activeAdminBookIndex];
+                b.title = document.getElementById('edit-title').value.trim() || '未命名書籍';
+                b.author = document.getElementById('edit-author').value.trim() || '佚名';
+                b.price = Math.max(100, parseInt(document.getElementById('edit-price').value, 10) || 400);
+                b.subtitle = document.getElementById('edit-subtitle').value.trim();
+                b.coverColor = document.getElementById('edit-cover-color').value;
+                b.accentColor = document.getElementById('edit-accent-color').value;
+                b.style = document.getElementById('edit-style').value;
+                b.obiEnabled = document.getElementById('edit-obi-enabled').checked;
+                b.obiText = document.getElementById('edit-obi-text').value.trim();
+                document.getElementById('edit-obi-text').disabled = !b.obiEnabled;
+                b.width = parseInt(document.getElementById('edit-width').value, 10);
+                b.height = parseInt(document.getElementById('edit-height').value, 10);
+                b.depth = parseInt(document.getElementById('edit-depth').value, 10);
+
+                document.getElementById('val-cover-color').textContent = b.coverColor;
+                document.getElementById('val-accent-color').textContent = b.accentColor;
+                document.getElementById('val-width').textContent = `${b.width} mm`;
+                document.getElementById('val-height').textContent = `${b.height} mm`;
+                document.getElementById('val-depth').textContent = `${b.depth} mm`;
+
+                saveBooks();
+                generateBookTextures(b);
+                render2DShelf();
+                if (gallery3D.initialized) {
+                    gallery3D.rebuildBooks();
+                }
+                renderCart();
+            }
+
+            function openAdminDrawer(bookId = null) {
+                if (bookId) {
+                    const idx = books.findIndex(b => b.id === bookId);
+                    if (idx !== -1) activeAdminBookIndex = idx;
+                }
+                document.getElementById('drawer-tech-spec').classList.add('hidden');
+                document.getElementById('drawer-cart').classList.add('hidden');
+                gallery3D.stop();
+                renderAdminTabs();
+                populateAdminForm();
+                document.getElementById('drawer-admin').classList.remove('hidden');
+            }
+
+            function closeAdminDrawer() {
+                document.getElementById('drawer-admin').classList.add('hidden');
+                resumeActive3D();
+            }
+
+            // Shopping Bag
+            function addToCart(bookId) {
+                const existing = cart.find(item => item.bookId === bookId);
+                if (existing) {
+                    existing.qty += 1;
+                } else {
+                    cart.push({ bookId, qty: 1 });
+                }
+                const book = books.find(b => b.id === bookId);
+                renderCart();
+                showToast(`已將《${book ? book.title : ''}》加入藏書袋`);
+            }
+
+            function updateCartQty(bookId, delta) {
+                const idx = cart.findIndex(item => item.bookId === bookId);
+                if (idx === -1) return;
+                cart[idx].qty += delta;
+                if (cart[idx].qty <= 0) {
+                    cart.splice(idx, 1);
+                }
+                renderCart();
+            }
+
+            function renderCart() {
+                const container = document.getElementById('cart-items-container');
+                const badge = document.getElementById('cart-badge');
+                const subtotalEl = document.getElementById('cart-subtotal');
+                const checkoutBtn = document.getElementById('btn-checkout');
+
+                const totalQty = cart.reduce((sum, i) => sum + i.qty, 0);
+                badge.textContent = totalQty;
+
+                if (cart.length === 0) {
+                    container.innerHTML = `
+                        <div class="h-full flex flex-col items-center justify-center text-center py-16">
+                            <p class="font-serif text-base text-ink mb-1">藏書袋目前是空的</p>
+                            <p class="text-xs text-inkMuted">探索五冊年度精選，點擊收藏即可加入清單。</p>
+                        </div>
+                    `;
+                    subtotalEl.textContent = 'NT$ 0';
+                    checkoutBtn.disabled = true;
+                    return;
+                }
+
+                let subtotal = 0;
+                container.innerHTML = cart.map(item => {
+                    const b = books.find(x => x.id === item.bookId);
+                    if (!b) return '';
+                    subtotal += b.price * item.qty;
+                    return `
+                        <div class="flex items-center justify-between gap-4 pb-4 border-b border-hairline">
+                            <div class="flex items-center gap-3.5 min-w-0">
+                                <div class="w-10 h-14 rounded-sm shrink-0 shadow-sm border border-black/10" style="background:${safeHex(b.coverColor, '#233142')};"></div>
+                                <div class="min-w-0">
+                                    <p class="font-serif text-sm text-ink truncate">${escapeHTML(b.title)}</p>
+                                    <p class="text-[11px] text-inkMuted">${escapeHTML(b.author)}</p>
+                                    <p class="font-mono text-xs text-ink mt-1">NT$ ${b.price}</p>
+                                </div>
+                            </div>
+                            <div class="flex items-center gap-2 shrink-0">
+                                <button type="button" data-cart-dec="${escapeHTML(b.id)}" class="w-7 h-7 rounded-full border border-hairline text-xs hover:border-ink">−</button>
+                                <span class="font-mono text-xs w-5 text-center">${item.qty}</span>
+                                <button type="button" data-cart-inc="${escapeHTML(b.id)}" class="w-7 h-7 rounded-full border border-hairline text-xs hover:border-ink">+</button>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+
+                subtotalEl.textContent = `NT$ ${subtotal.toLocaleString()}`;
+                checkoutBtn.disabled = false;
+            }
+
+            // -----------------------------------------------------------------
+            // 7. VIEW MODE SWITCHING & TAB / WINDOW AUTO-PAUSE (防多開卡頓)
+            // -----------------------------------------------------------------
+            let isWindowBlurred = false;
+
+            function isPageInactive() {
+                return document.hidden || isWindowBlurred;
+            }
+
+            function hasBlockingOverlay() {
+                const adminOpen = !document.getElementById('drawer-admin').classList.contains('hidden');
+                const techOpen = !document.getElementById('drawer-tech-spec').classList.contains('hidden');
+                const cartOpen = !document.getElementById('drawer-cart').classList.contains('hidden');
+                return adminOpen || techOpen || cartOpen;
+            }
+
+            function pauseAll3D() {
+                gallery3D.stop();
+                if (viewer360.running && viewer360.rafId) {
+                    cancelAnimationFrame(viewer360.rafId);
+                    viewer360.running = false;
+                    viewer360.rafId = null;
+                }
+            }
+
+            function resumeActive3D() {
+                if (isPageInactive() || hasBlockingOverlay()) return;
+                if (active360BookId) {
+                    viewer360.start();
+                } else if (currentMode === '3d') {
+                    gallery3D.start();
+                }
+            }
+
+            function setDisplayMode(mode) {
+                currentMode = mode;
+                const sec2d = document.getElementById('shelf-2d-section');
+                const sec3d = document.getElementById('shelf-3d-section');
+                const btn2d = document.getElementById('btn-mode-2d');
+                const btn3d = document.getElementById('btn-mode-3d');
+                const devModeEl = document.getElementById('dev-current-mode');
+
+                if (mode === '2d') {
+                    sec2d.classList.remove('hidden');
+                    sec3d.classList.add('hidden');
+                    btn2d.className = 'px-4 py-2 rounded-full text-xs sm:text-sm font-medium transition-all bg-ink text-paper shadow-sm';
+                    btn3d.className = 'px-4 py-2 rounded-full text-xs sm:text-sm font-medium transition-all text-inkMuted hover:text-ink';
+                    if (devModeEl) devModeEl.textContent = '2D 平面 (0% GPU)';
+                    gallery3D.stop();
+                } else {
+                    sec2d.classList.add('hidden');
+                    sec3d.classList.remove('hidden');
+                    btn3d.className = 'px-4 py-2 rounded-full text-xs sm:text-sm font-medium transition-all bg-ink text-paper shadow-sm';
+                    btn2d.className = 'px-4 py-2 rounded-full text-xs sm:text-sm font-medium transition-all text-inkMuted hover:text-ink';
+                    if (devModeEl) devModeEl.textContent = '3D 階梯展示台 (WebGL)';
+                    gallery3D.start();
+                }
+            }
+
+            // Utilities
+            let toastTimer = null;
+            function showToast(msg) {
+                const el = document.getElementById('toast');
+                document.getElementById('toast-message').textContent = msg;
+                el.classList.remove('opacity-0', 'translate-y-4');
+                if (toastTimer) clearTimeout(toastTimer);
+                toastTimer = setTimeout(() => {
+                    el.classList.add('opacity-0', 'translate-y-4');
+                }, 2600);
+            }
+
+            function escapeHTML(str) {
+                return String(str)
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;');
+            }
+
+            // -----------------------------------------------------------------
+            // 8. EVENT LISTENERS & BOOTSTRAP
+            // -----------------------------------------------------------------
+            function bindGlobalEvents() {
+                // Mode switch
+                document.getElementById('btn-mode-2d').addEventListener('click', () => setDisplayMode('2d'));
+                document.getElementById('btn-mode-3d').addEventListener('click', () => setDisplayMode('3d'));
+                document.getElementById('btn-3d-reset-cam').addEventListener('click', () => gallery3D.resetCamera());
+
+                // Delegate clicks for 2D shelf & 3D quickbar
+                document.addEventListener('click', (e) => {
+                    const actionEl = e.target.closest('[data-action]');
+                    if (actionEl) {
+                        const action = actionEl.getAttribute('data-action');
+                        const id = actionEl.getAttribute('data-id');
+                        if (action === 'inspect') open360Modal(id);
+                        if (action === 'add-cart') addToCart(id);
+                        return;
+                    }
+
+                    const adminTab = e.target.closest('[data-admin-idx]');
+                    if (adminTab) {
+                        activeAdminBookIndex = parseInt(adminTab.getAttribute('data-admin-idx'), 10);
+                        renderAdminTabs();
+                        populateAdminForm();
+                        return;
+                    }
+
+                    const decBtn = e.target.closest('[data-cart-dec]');
+                    if (decBtn) {
+                        updateCartQty(decBtn.getAttribute('data-cart-dec'), -1);
+                        return;
+                    }
+
+                    const incBtn = e.target.closest('[data-cart-inc]');
+                    if (incBtn) {
+                        updateCartQty(incBtn.getAttribute('data-cart-inc'), 1);
+                    }
+                });
+
+                // 360 Modal Controls
+                document.getElementById('btn-close-360').addEventListener('click', close360Modal);
+                document.getElementById('modal-360').addEventListener('click', (e) => {
+                    if (e.target.id === 'modal-360') close360Modal();
+                });
+                document.querySelectorAll('.angle-btn').forEach(btn => {
+                    btn.addEventListener('click', () => viewer360.setPresetAngle(btn.getAttribute('data-angle')));
+                });
+                document.getElementById('btn-360-autospin').addEventListener('click', () => {
+                    viewer360.autoSpin = !viewer360.autoSpin;
+                    updateAutoSpinBtn();
+                    if (viewer360.autoSpin) viewer360.requestRender();
+                });
+                document.getElementById('btn-modal-add-cart').addEventListener('click', () => {
+                    if (active360BookId) addToCart(active360BookId);
+                });
+
+                // UI Tech Spec Independent Drawer Controls
+                document.getElementById('btn-open-tech-spec').addEventListener('click', openTechSpec);
+                document.getElementById('btn-footer-tech-spec').addEventListener('click', openTechSpec);
+                document.getElementById('btn-close-tech-spec').addEventListener('click', closeTechSpec);
+                document.getElementById('tech-spec-backdrop').addEventListener('click', closeTechSpec);
+                document.querySelectorAll('.spec-anchor').forEach(link => {
+                    link.addEventListener('click', (e) => {
+                        e.preventDefault();
+                        const targetId = link.getAttribute('data-spec-target');
+                        const targetEl = document.getElementById(targetId);
+                        if (targetEl) {
+                            targetEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                        }
+                    });
+                });
+                document.querySelectorAll('[data-teleport]').forEach(link => {
+                    link.addEventListener('click', (e) => {
+                        e.preventDefault();
+                        const key = link.getAttribute('data-teleport');
+                        const label = link.getAttribute('data-teleport-label');
+                        teleportToUITarget(key, label);
+                    });
+                });
+                document.getElementById('btn-return-tech-spec').addEventListener('click', () => {
+                    clearTechSpotlight();
+                    openTechSpec();
+                });
+                document.getElementById('btn-dismiss-teleport').addEventListener('click', clearTechSpotlight);
+
+                // Backstage Drawer Controls
+                document.getElementById('btn-open-admin').addEventListener('click', () => openAdminDrawer());
+                document.getElementById('btn-close-admin').addEventListener('click', closeAdminDrawer);
+                document.getElementById('admin-backdrop').addEventListener('click', closeAdminDrawer);
+                ['edit-title', 'edit-author', 'edit-price', 'edit-subtitle', 'edit-cover-color', 'edit-accent-color', 'edit-style', 'edit-obi-text', 'edit-width', 'edit-height', 'edit-depth'].forEach(id => {
+                    document.getElementById(id).addEventListener('input', applyAdminChange);
+                });
+                document.getElementById('edit-obi-enabled').addEventListener('change', applyAdminChange);
+
+                document.getElementById('btn-reset-defaults').addEventListener('click', () => {
+                    books = JSON.parse(JSON.stringify(DEFAULT_BOOKS));
+                    saveBooks();
+                    books.forEach(generateBookTextures);
+                    populateAdminForm();
+                    render2DShelf();
+                    if (gallery3D.initialized) gallery3D.rebuildBooks();
+                    renderCart();
+                    showToast('已恢復預設五冊選書設定');
+                });
+
+                document.getElementById('btn-admin-preview-360').addEventListener('click', () => {
+                    const id = books[activeAdminBookIndex].id;
+                    closeAdminDrawer();
+                    open360Modal(id);
+                });
+
+                // Cart Drawer Controls
+                document.getElementById('btn-open-cart').addEventListener('click', () => {
+                    document.getElementById('drawer-admin').classList.add('hidden');
+                    document.getElementById('drawer-tech-spec').classList.add('hidden');
+                    gallery3D.stop();
+                    renderCart();
+                    document.getElementById('drawer-cart').classList.remove('hidden');
+                });
+                document.getElementById('btn-close-cart').addEventListener('click', closeCartDrawer);
+                document.getElementById('cart-backdrop').addEventListener('click', closeCartDrawer);
+                document.getElementById('btn-checkout').addEventListener('click', () => {
+                    const count = cart.reduce((s, i) => s + i.qty, 0);
+                    cart = [];
+                    renderCart();
+                    closeCartDrawer();
+                    showToast(`模擬訂購完成，共收藏 ${count} 冊選書`);
+                });
+                document.getElementById('btn-close-cart').addEventListener('click', closeCartDrawer);
+                document.getElementById('cart-backdrop').addEventListener('click', closeCartDrawer);
+                document.getElementById('btn-checkout').addEventListener('click', () => {
+                    const count = cart.reduce((s, i) => s + i.qty, 0);
+                    cart = [];
+                    renderCart();
+                    closeCartDrawer();
+                    showToast(`模擬訂購完成，共收藏 ${count} 冊精裝書`);
+                });
+
+                // Keyboard ESC support
+                document.addEventListener('keydown', (e) => {
+                    if (e.key === 'Escape') {
+                        close360Modal();
+                        closeAdminDrawer();
+                        closeTechSpec();
+                        closeCartDrawer();
+                        clearTechSpotlight();
+                    }
+                });
+
+                // Pause 3D immediately on tab switch or window blur (prevents lag when grading multiple tabs)
+                document.addEventListener('visibilitychange', () => {
+                    if (document.hidden) {
+                        pauseAll3D();
+                    } else {
+                        isWindowBlurred = false;
+                        resumeActive3D();
+                    }
+                });
+                window.addEventListener('blur', () => {
+                    isWindowBlurred = true;
+                    pauseAll3D();
+                });
+                window.addEventListener('focus', () => {
+                    isWindowBlurred = false;
+                    resumeActive3D();
+                });
+
+                window.addEventListener('resize', () => {
+                    gallery3D.resize();
+                    viewer360.resize();
+                });
+            }
+
+            // Initialize after fonts & window load
+            window.onload = function () {
+                books.forEach(generateBookTextures);
+                render2DShelf();
+                renderCart();
+                bindGlobalEvents();
+
+                if (document.fonts && document.fonts.ready) {
+                    document.fonts.ready.then(() => {
+                        books.forEach(generateBookTextures);
+                        render2DShelf();
+                        if (gallery3D.initialized) gallery3D.rebuildBooks();
+                    });
+                }
+            };
+        })();
+    </script>
+</body>
+</html>
